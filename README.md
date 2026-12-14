@@ -178,8 +178,8 @@ With 6 different organizational roles (Student, Mentor, Section Head, HOD, Dean,
 
 ## 👥 Project Guidance & Contributors
 
-* **Faculty Guide**: **Dr. Nilesh Thorat** — Assistant Professor (Faculty Mentorship & Project Governance)
-* **Student Team Lead**: **Atharva Gandhi** — Lead Platform Architect & Developer
+* **Faculty Guide**: **Dr. Nilesh N. Thorat** — Assistant Professor (Faculty Mentorship & Project Governance)
+* **Student Team Lead**: **Atharva S. Gandhi** — Lead Platform Architect & Developer
 * **Contributor**: **Vaibhav Bariyar** — Student Team Member (Feature Implementation & Testing)
 * **Contributor**: **Satwik Dhole** — Student Team Member (Platform Development & Feature Enhancements)
 

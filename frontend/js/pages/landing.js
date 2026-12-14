@@ -150,6 +150,7 @@ export async function render(container) {
       <footer class="landing-footer">
         <a class="landing-footer-brand" href="#/landing">Lumina</a>
         <span>Student mentorship platform · MIT-ADT University</span>
+        <span>Faculty guide: Dr. Nilesh N. Thorat · Student lead: Atharva S. Gandhi</span>
         <span>© ${new Date().getFullYear()} Lumina</span>
       </footer>
     </div>
