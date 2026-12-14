@@ -1,6 +1,7 @@
 #lumina-voice-assistant {
   position: fixed;
-  left: 24px;
+  left: auto;
+  right: 196px;
   bottom: 24px;
   z-index: 110000;
   font-family: var(--font, 'Inter', sans-serif);
@@ -63,7 +64,12 @@
 }
 
 @media (max-width: 600px) {
-  #lumina-voice-assistant { left: 12px; bottom: 12px; }
+  /* Keep Voice clear of the sidebar's fixed Logout button when the drawer is open. */
+  #lumina-voice-assistant {
+    left: 12px;
+    right: auto;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
   .lumina-voice-launcher { min-height: 44px; padding: 0 14px; }
   .lumina-voice-panel { bottom: 54px; }
 }
