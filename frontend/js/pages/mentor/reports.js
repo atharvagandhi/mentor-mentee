@@ -541,7 +541,7 @@ export async function render(container) {
         });
         insightsContent.innerHTML = AIService.formatMarkdown(summary);
       } catch (err) {
-        insightsContent.innerHTML = `<div style="color:var(--danger);">AI analysis failed: ${err.message}</div>`;
+        insightsContent.innerHTML = `<div style="color:var(--danger);">AI analysis failed: ${escapeHtml(err.message)}</div>`;
       }
     });
 
@@ -745,7 +745,7 @@ export async function render(container) {
           });
 
         } catch (err) {
-          body.innerHTML = `<div style="color:var(--danger);padding:20px;">AI report generation failed: ${err.message}</div>`;
+          body.innerHTML = `<div style="color:var(--danger);padding:20px;">AI report generation failed: ${escapeHtml(err.message)}</div>`;
         }
       });
     });
@@ -758,7 +758,7 @@ export async function render(container) {
   } catch (err) {
     console.error('Mentor reports error:', err);
     const rc = container.querySelector('#mentor-reports-content');
-    if (rc) rc.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading reports</h3><p>${err.message}</p></div>`;
+    if (rc) rc.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading reports</h3><p>${escapeHtml(err.message)}</p></div>`;
   }
 }
 

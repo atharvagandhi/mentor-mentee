@@ -350,7 +350,7 @@ export async function render(container) {
     console.error('Mentor dashboard load error:', err);
     const dash = container.querySelector('#mentor-dash');
     if (dash) {
-      dash.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading dashboard</h3><p>${err.message}</p></div>`;
+      dash.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading dashboard</h3><p>${escapeHtml(err.message)}</p></div>`;
     }
   }
 }

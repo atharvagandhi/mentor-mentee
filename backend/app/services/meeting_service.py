@@ -74,24 +74,38 @@ class MeetingService:
 
     def start_meeting(self, meeting_id: str, user_id: str):
         meeting = self.meeting_repo.get_by_id(meeting_id)
-        if not meeting:
+        if not meeting or meeting.get("mentorId") != user_id:
             raise NotFoundException("Meeting not found")
-        if user_id not in {meeting.get("studentId"), meeting.get("mentorId")}:
-            raise NotFoundException("Meeting not found")
-        if meeting.get("status") not in {MeetingStatus.APPROVED.value, MeetingStatus.ONGOING.value}:
+        if meeting.get("status") not in {
+            MeetingStatus.APPROVED.value,
+            MeetingStatus.SCHEDULED.value,
+            MeetingStatus.ONGOING.value,
+            MeetingStatus.IN_PROGRESS.value,
+        }:
             raise BadRequestException("Only approved meetings can be started")
         room_id = meeting.get("roomId") or str(uuid.uuid4())
-        self.meeting_repo.update(meeting_id, {
+        updates = {
             'status': MeetingStatus.ONGOING.value,
             'roomId': room_id,
-            'startedAt': get_timestamp()
-        })
+        }
+        if meeting.get("status") not in {MeetingStatus.ONGOING.value, MeetingStatus.IN_PROGRESS.value}:
+            updates['startedAt'] = get_timestamp()
+        self.meeting_repo.update(meeting_id, updates)
         return {"roomId": room_id}
 
     def end_meeting(self, meeting_id: str, user_id: str):
         meeting = self.meeting_repo.get_by_id(meeting_id)
-        if not meeting or user_id not in {meeting.get("studentId"), meeting.get("mentorId")}:
+        if not meeting or meeting.get("mentorId") != user_id:
             raise NotFoundException("Meeting not found")
+        if meeting.get("status") == MeetingStatus.COMPLETED.value:
+            return meeting
+        if meeting.get("status") not in {
+            MeetingStatus.APPROVED.value,
+            MeetingStatus.SCHEDULED.value,
+            MeetingStatus.ONGOING.value,
+            MeetingStatus.IN_PROGRESS.value,
+        }:
+            raise BadRequestException("Only an approved or active meeting can be ended")
         self.meeting_repo.update(meeting_id, {
             'status': MeetingStatus.COMPLETED.value,
             'endedAt': get_timestamp()

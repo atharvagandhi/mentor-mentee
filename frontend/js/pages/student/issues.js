@@ -236,7 +236,7 @@ export async function render(container) {
       allIssues = (rawIssues || []).map(i => IssueService.sanitizeForStudent(i));
       renderIssueList();
     } catch (err) {
-      wrap.innerHTML = `<div class="empty-state card" style="padding:32px;"><h3 style="color:var(--danger);">${t('common.retry', 'Error loading issues')}</h3><p>${err.message}</p></div>`;
+      wrap.innerHTML = `<div class="empty-state card" style="padding:32px;"><h3 style="color:var(--danger);">${t('common.retry', 'Error loading issues')}</h3><p>${escapeHtml(err.message)}</p></div>`;
     }
   }
 

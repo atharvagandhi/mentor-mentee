@@ -898,7 +898,7 @@ export async function render(container) {
       const data = await scanDepartmentsAndClasses();
       renderDeptMigrationUI(data);
     } catch (err) {
-      deptResultsEl.innerHTML = `<p style="color:var(--danger);padding:8px;">Error scanning: ${err.message}</p>`;
+      deptResultsEl.innerHTML = `<p style="color:var(--danger);padding:8px;">Error scanning: ${escapeHtml(err.message)}</p>`;
     } finally {
       btn.disabled = false; btn.textContent = '🔍 Scan Departments';
     }
@@ -1120,7 +1120,7 @@ export async function render(container) {
       const groups = await scanDuplicates();
       renderCleanupResults(groups);
     } catch (err) {
-      cleanupResultsEl.innerHTML = `<p style="color:var(--danger);padding:8px;">Error scanning: ${err.message}</p>`;
+      cleanupResultsEl.innerHTML = `<p style="color:var(--danger);padding:8px;">Error scanning: ${escapeHtml(err.message)}</p>`;
     } finally {
       if (scanBtn) { scanBtn.disabled = false; scanBtn.textContent = '🔍 Scan Now'; }
     }

@@ -7,6 +7,7 @@ import { IssueService } from '/js/services.js';
 import { showToast } from '/js/components/toast.js';
 import { parseImportFile, isRowObjectEmpty } from '/js/excel-import.js';
 import { confirmVoiceAction } from '/js/components/voice-dialog.js';
+import { escapeHtml } from '/js/utils.js';
 
 export async function render(container) {
   const user = getUserProfile();
@@ -193,7 +194,7 @@ export async function render(container) {
     }
 
   } catch (err) {
-    (container.querySelector('#section-dash-content') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error</h3><p>${err.message}</p></div>`;
+    (container.querySelector('#section-dash-content') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error</h3><p>${escapeHtml(err.message)}</p></div>`;
   }
 }
 

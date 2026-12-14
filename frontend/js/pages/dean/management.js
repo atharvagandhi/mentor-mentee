@@ -215,7 +215,7 @@ export async function render(container) {
     loadSections();
 
   } catch (err) {
-    (container.querySelector('#dept-content') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error</h3><p>${err.message}</p></div>`;
+    (container.querySelector('#dept-content') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error</h3><p>${escapeHtml(err.message)}</p></div>`;
   }
 }
 

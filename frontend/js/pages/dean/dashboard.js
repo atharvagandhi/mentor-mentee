@@ -379,7 +379,7 @@ export async function render(container) {
 
   } catch (err) {
     const content = container.querySelector('#dean-content');
-    if (content) content.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error: ${err.message}</h3></div>`;
+    if (content) content.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error: ${escapeHtml(err.message)}</h3></div>`;
   }
 }
 

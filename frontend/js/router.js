@@ -132,7 +132,7 @@ async function handleRoute() {
         console.error('Profile fetch failed:', e);
         appContainer.innerHTML = `<div class="empty-state h-screen">
           <h2 class="text-danger">Connection Error</h2>
-          <p class="text-muted mt-2">${e.message || 'Could not verify your account details. Please check your connection.'}</p>
+          <p class="text-muted mt-2">${escapeHtml(e.message || 'Could not verify your account details. Please check your connection.')}</p>
           <button class="btn btn-primary mt-4" onclick="window.location.reload()">Retry</button>
         </div>`;
         return;

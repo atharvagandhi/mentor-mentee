@@ -1,19 +1,20 @@
 # Lumina: Comprehensive Documentation
 
-Lumina is a robust, serverless college mentor-mentee platform built entirely on client-side web technologies and Firebase. It provides specialized, role-based dashboards to manage the academic lifecycle of students, issue escalation, scheduling, and real-time video meetings.
+Lumina is a college mentor-mentee platform with role-based dashboards for academic records, student support, issue escalation, scheduling, and real-time video meetings. It uses a browser client, Firebase services, and a FastAPI backend for authenticated and privileged operations.
 
 ## Technical Architecture
 
-The platform has been upgraded to a **100% Serverless Architecture**. There is no backend server required.
+The platform uses a hybrid architecture. The browser reads and writes selected records through Firebase under Firestore and Storage security rules. The FastAPI service handles server sessions, trusted Firebase Admin SDK operations, sensitive records, AI services, meeting recordings, and other privileged workflows. Deploy both tiers for a complete production environment.
 
 * **Frontend Framework**: Vanilla JavaScript (ES6 Modules), HTML5, CSS3.
 * **Routing**: Client-side hash-based Single Page Application (SPA) routing (`router.js`).
 * **Database**: Firebase Firestore (NoSQL, real-time sync).
-* **Authentication**: Firebase Authentication (Email/Password).
+* **Authentication**: Firebase Authentication (Email/Password), verified by the backend and exchanged for a short-lived, HttpOnly session cookie for API requests.
+* **Backend API**: FastAPI with Firebase Admin SDK. Privileged operations must enforce authorization in the API because Admin SDK requests bypass Firestore client rules.
 * **Video Conferencing**: Native WebRTC APIs (`navigator.mediaDevices`, `RTCPeerConnection`).
 * **Signaling Server**: Serverless WebRTC signaling using Firestore real-time listeners (`onSnapshot`).
 * **Media Processing**: Web Audio API for mixing local microphone tracks with screen audio during recordings.
-* **Hosting**: Netlify / any static web host.
+* **Hosting**: Netlify for the frontend and a separately configured Python host for the backend.
 
 ## User Roles & Hierarchy
 
@@ -111,26 +112,39 @@ The platform includes a built-in, Google Meet-style video conferencing tool that
 * `/frontend/index.html`: The main entry point.
 * `/frontend/css/`: Modular stylesheets (`main.css`, `dashboard.css`, `meeting.css`).
 * `/frontend/js/router.js`: Core SPA navigation logic.
-* `/frontend/js/services.js`: Client data-service compatibility layer, being migrated to backend endpoints.
+* `/frontend/js/services.js`: Browser data services; Firebase client operations are constrained by the deployed security rules.
 * `/frontend/js/auth.js`: Server-session authentication client.
+* `/backend/app/`: FastAPI routes, authorization dependencies, services, and Firebase Admin SDK access.
 * `/frontend/js/pages/`: Controller logic for every specific dashboard view (Admin, Dean, HOD, Mentor, Section, Student).
 * `/frontend/js/webrtc/`: WebRTC peer connection, media capture, and Firestore signaling logic.
 
 ## Local Setup & Deployment
 
-The backend owns authentication credentials and trusted Firebase access.
+The frontend and backend are separate deployments. Configure the Firebase project, deploy the API, then serve the frontend from an origin allowed by the API's `CORS_ORIGINS` setting.
 
 1. **Firebase Setup**:
    * Create a Firebase project.
    * Enable **Authentication** (Email/Password).
    * Enable **Firestore Database**.
-2. **Configuration**: Set `FIREBASE_WEB_API_KEY` and `FIREBASE_CREDENTIALS_JSON` only in the backend environment. Do not place Firebase keys or credentials in frontend files.
-3. **Local Development**: Run the backend and serve the frontend from an allowed local origin.
+2. **Configuration**: Set `FIREBASE_CREDENTIALS_JSON`, `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, and provider secrets in the backend environment. The Firebase Web API key in `frontend/js/firebase-init.js` is public client configuration, not an Admin credential; restrict it in Google Cloud and configure Firebase Auth and App Check protections for the deployed app. Never put service-account credentials or AI/provider secrets in frontend files.
+3. **Local Development**: Copy `backend/.env.example` to `backend/.env`, fill in the Firebase values, and keep `SESSION_COOKIE_SECURE=false` only for local HTTP development. Start the API in one terminal:
+
+   ```powershell
+   cd backend
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   uvicorn app.main:app --reload --port 8000
+   ```
+
+   Serve the frontend in a second terminal:
 
    ```powershell
    cd frontend
    python -m http.server 4173
    ```
+
+   For local frontend development, `config.js` selects the API at `http://localhost:8000`; the backend CORS allow-list in `.env.example` includes the frontend origin on port 4173. Use HTTPS, `SESSION_COOKIE_SECURE=true`, and an exact production CORS origin for deployments.
 
 4. **Deployment**: Deploy the backend first, set its CORS allow-list to the exact frontend origin, then deploy the frontend. The SPA routing requires a redirect rule (included in `_redirects` and `netlify.toml` for Netlify) to map all routes to `index.html`.
 
@@ -146,7 +160,7 @@ Relying on Firestore for WebRTC signaling (SDP/ICE candidate exchange) is functi
 * **State Management:** Stale ICE candidates, orphan room documents, and race conditions during multi-participant joins require careful handling and regular garbage collection.
 * **Future Mitigation:** Transitioning to a dedicated WebSocket server (e.g., Socket.io or WebRTC specific SFU/TURN solutions like Mediasoup or LiveKit) will be necessary for large, stable, multi-party meetings.
 
-### 2. "Serverless" State Integrity
+### 2. Client and Backend State Integrity
 
 "No backend" operationally simplifies deployment, but it pushes massive responsibilities onto the client-side logic and Firestore Security Rules.
 

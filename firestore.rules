@@ -149,23 +149,77 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'resolution', 'actionTaken', 'escalationLevel', 'escalationHistory',
             'resolvedByRole', 'updatedAt'
-          ]))
-        || (isHod() && sameDepartmentData(issue)
+          ])
+          && issueUpdateTransitionAllowed(issue)
+          && (request.resource.data.status != 'ESCALATED'
+            || (request.resource.data.escalationLevel != 'DEAN'
+              && request.resource.data.escalationLevel != 'ADMIN')))
+        || (isHod() && issue.escalationLevel == 'HOD' && sameDepartmentData(issue)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'resolution', 'actionTaken', 'escalationLevel', 'escalationHistory',
             'resolvedByRole', 'updatedAt'
-          ]))
+          ])
+          && issueUpdateTransitionAllowed(issue)
+          && (request.resource.data.status != 'ESCALATED'
+            || request.resource.data.escalationLevel == 'DEAN'))
         || (signedIn() && role() == 'SECTION_HEAD'
           && issue.escalationLevel == currentDepartment()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'resolution', 'actionTaken', 'escalationLevel', 'escalationHistory',
             'resolvedByRole', 'updatedAt'
-          ]))
+          ])
+          && issueUpdateTransitionAllowed(issue)
+          && (request.resource.data.status != 'ESCALATED'
+            || request.resource.data.escalationLevel == 'HOD'))
         || (isDean() && issue.escalationLevel == 'DEAN'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'resolution', 'actionTaken', 'escalationLevel', 'escalationHistory',
             'resolvedByRole', 'updatedAt'
-          ]));
+          ])
+          && issueUpdateTransitionAllowed(issue));
+    }
+
+    function issueUpdateTransitionAllowed(issue) {
+      return issueResolutionTransitionAllowed(issue)
+        || issueEscalationTransitionAllowed(issue)
+        || issueMetadataTransitionAllowed(issue);
+    }
+
+    function issueResolutionTransitionAllowed(issue) {
+      return request.resource.data.status == 'RESOLVED'
+        && issue.escalationLevel == request.resource.data.escalationLevel
+        && issue.status != 'RESOLVED'
+        && request.resource.data.get('escalationHistory', [])
+          == issue.get('escalationHistory', [])
+        && (!('resolvedByRole' in request.resource.data)
+          || request.resource.data.resolvedByRole == role());
+    }
+
+    function issueEscalationTransitionAllowed(issue) {
+      return request.resource.data.status == 'ESCALATED'
+        && issue.status != 'RESOLVED'
+        && request.resource.data.escalationLevel is string
+        && request.resource.data.escalationLevel.size() > 0
+        && request.resource.data.escalationLevel != issue.escalationLevel
+        && request.resource.data.escalationHistory is list
+        && issue.escalationHistory is list
+        && request.resource.data.escalationHistory.size() == issue.escalationHistory.size() + 1
+        && request.resource.data.escalationHistory.size() <= 20
+        && (request.resource.data.escalationHistory[issue.escalationHistory.size()].get('to', '')
+              == request.resource.data.escalationLevel
+            || request.resource.data.escalationHistory[issue.escalationHistory.size()].get('toLevel', '')
+              == request.resource.data.escalationLevel)
+        && request.resource.data.escalationHistory[issue.escalationHistory.size()].get('byRole', '')
+          == role();
+    }
+
+    function issueMetadataTransitionAllowed(issue) {
+      return request.resource.data.status == issue.status
+        && issue.status != 'RESOLVED'
+        && request.resource.data.escalationLevel == issue.escalationLevel
+        && request.resource.data.escalationHistory == issue.escalationHistory
+        && request.resource.data.get('resolution', '') == issue.get('resolution', '')
+        && request.resource.data.get('resolvedByRole', '') == issue.get('resolvedByRole', '');
     }
 
     function issueCreateHasSafeFields() {

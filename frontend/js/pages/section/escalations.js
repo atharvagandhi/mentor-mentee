@@ -33,7 +33,7 @@ export async function render(container) {
     const list = listSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     issues = list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   } catch (err) {
-    (container.querySelector('#esc-content') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error: ${err.message}</h3></div>`;
+    (container.querySelector('#esc-content') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error: ${escapeHtml(err.message)}</h3></div>`;
     return;
   }
 

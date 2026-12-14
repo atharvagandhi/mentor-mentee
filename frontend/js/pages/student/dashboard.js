@@ -9,6 +9,7 @@ import { StudentService, FacultyService, MeetingService, IssueService, TaskServi
 import { startTour } from '/js/components/tour.js';
 import { t } from '/js/i18n.js';
 import { getAttendanceStatus } from '/js/services/academic-service.js';
+import { escapeHtml } from '/js/utils.js';
 
 function fmt(iso) {
   return iso ? new Date(iso).toLocaleString('en-IN', { dateStyle:'medium', timeStyle:'short' }) : '—';
@@ -411,7 +412,7 @@ export async function render(container) {
     if (content) content.innerHTML = `
       <div class="empty-state">
         <h3 style="color:var(--danger);">Failed to load dashboard</h3>
-        <p>${err.message}</p>
+        <p>${escapeHtml(err.message)}</p>
       </div>
     `;
     showToast('Failed to load dashboard: ' + err.message, 'error');

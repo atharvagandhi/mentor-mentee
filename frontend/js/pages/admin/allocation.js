@@ -131,7 +131,7 @@ export async function render(container) {
   try {
     await loadData();
   } catch (err) {
-    (container.querySelector('#alloc-content') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading data: ${err.message}</h3></div>`;
+    (container.querySelector('#alloc-content') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading data: ${escapeHtml(err.message)}</h3></div>`;
     return;
   }
 

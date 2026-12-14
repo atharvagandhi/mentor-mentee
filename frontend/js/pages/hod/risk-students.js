@@ -50,7 +50,7 @@ export async function render(container) {
     // Sort by riskScore desc
     students.sort((a,b) => (b.riskScore||0) - (a.riskScore||0));
   } catch (err) {
-    (container.querySelector('#rs-table') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error: ${err.message}</h3></div>`;
+    (container.querySelector('#rs-table') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error: ${escapeHtml(err.message)}</h3></div>`;
     return;
   }
 

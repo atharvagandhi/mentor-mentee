@@ -71,7 +71,7 @@ export async function render(container) {
       ...faculty.map(f  => ({ ...f, role: f.role || 'FACULTY' }))
     ];
   } catch (err) {
-    (container.querySelector('#users-wrap') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error: ${err.message}</h3></div>`;
+    (container.querySelector('#users-wrap') || {}).innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error: ${escapeHtml(err.message)}</h3></div>`;
     return;
   }
 

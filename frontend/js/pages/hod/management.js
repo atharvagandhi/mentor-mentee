@@ -138,7 +138,7 @@ export async function render(container) {
 
   } catch (err) {
     const wrap = container.querySelector('#mgt-content');
-    if (wrap) wrap.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error</h3><p>${err.message}</p></div>`;
+    if (wrap) wrap.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error</h3><p>${escapeHtml(err.message)}</p></div>`;
   }
 }
 

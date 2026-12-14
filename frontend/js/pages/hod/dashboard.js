@@ -980,7 +980,7 @@ const highRiskList = (students || [])
 
   } catch (err) {
     const content = container.querySelector('#hod-content');
-    if (content) content.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading dashboard</h3><p>${err.message}</p></div>`;
+    if (content) content.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading dashboard</h3><p>${escapeHtml(err.message)}</p></div>`;
   }
 }
 

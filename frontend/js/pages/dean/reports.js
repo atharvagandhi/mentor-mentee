@@ -262,7 +262,7 @@ export async function render(container) {
   } catch (err) {
     console.error('Dean Reports load error:', err);
     const content = container.querySelector('#dean-reports-content');
-    if (content) content.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading reports</h3><p>${err.message}</p></div>`;
+    if (content) content.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading reports</h3><p>${escapeHtml(err.message)}</p></div>`;
   }
 }
 

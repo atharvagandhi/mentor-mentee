@@ -300,7 +300,7 @@ Keep it structured, polite, and student-focused with clear discussion questions.
       });
 
     } catch (e) {
-      slotsDiv.innerHTML = `<div style="color:var(--danger);font-size:0.8rem;">Error loading slots: ${e.message}</div>`;
+      slotsDiv.innerHTML = `<div style="color:var(--danger);font-size:0.8rem;">Error loading slots: ${escapeHtml(e.message)}</div>`;
     }
   }
 
@@ -399,7 +399,7 @@ Keep it structured, polite, and student-focused with clear discussion questions.
     } catch (err) {
       const wrap = container.querySelector('#meetings-wrap');
       if (wrap) {
-        wrap.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading meetings</h3><p>${err.message}</p></div>`;
+        wrap.innerHTML = `<div class="empty-state"><h3 style="color:var(--danger);">Error loading meetings</h3><p>${escapeHtml(err.message)}</p></div>`;
       }
     }
   }
