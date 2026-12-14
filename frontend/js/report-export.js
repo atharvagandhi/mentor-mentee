@@ -9,6 +9,23 @@ import { showToast } from '/js/components/toast.js';
 import { escapeHtml } from '/js/utils.js';
 import { getUserProfile } from '/js/auth.js';
 
+function cleanReportText(value) {
+  let text = String(value ?? '');
+  for (let i = 0; i < 2 && /&(?:amp|lt|gt|quot|#0?39);/i.test(text); i++) {
+    const decoder = document.createElement('textarea');
+    decoder.innerHTML = text;
+    text = decoder.value;
+  }
+  return text
+    .replace(/\*\*(.*?)\*\*/gs, '$1')
+    .replace(/__(.*?)__/gs, '$1')
+    .replace(/(^|\s)[*_]([^*_\n]+)[*_](?=\s|$)/g, '$1$2')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim();
+}
+
 const formatAttendanceTime = value => {
   if (!value) return '—';
   const date = new Date(value);
@@ -897,7 +914,7 @@ export function exportMeetingSessionReport(meeting) {
 
   const getValidFirst = (...candidates) => {
     for (const c of candidates) {
-      if (isValidReportContent(c)) return c.trim();
+      if (isValidReportContent(c)) return cleanReportText(c);
     }
     return '';
   };

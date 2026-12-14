@@ -6,7 +6,9 @@ let cachedUserProfile = null;
 const authListeners = new Set();
 
 async function request(path, options = {}) {
-  const token = await getIdToken().catch(() => null);
+  const { skipAuth = false, ...fetchOptions } = options;
+  // Public auth endpoints must not wait for the Firebase SDK to initialize.
+  const token = skipAuth ? null : await getIdToken().catch(() => null);
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
@@ -14,7 +16,7 @@ async function request(path, options = {}) {
   };
   const response = await fetch(`${API_BASE_URL}${path}`, {
     credentials: 'include',
-    ...options,
+    ...fetchOptions,
     headers,
   });
   const body = await response.json().catch(() => ({}));
@@ -28,7 +30,9 @@ function notify() {
 }
 
 export async function login(email, password) {
-  const result = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+  // Load Firebase while the credential request is in flight, not after it returns.
+  const firebaseInitPromise = import('./firebase-init.js').catch(() => null);
+  const result = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }), skipAuth: true });
   cachedUserProfile = { ...result.profile, id: result.profile.id || result.profile.uid };
   try {
     localStorage.setItem('lumina_profile', JSON.stringify(cachedUserProfile));
@@ -36,7 +40,9 @@ export async function login(email, password) {
 
   if (result.customToken) {
     try {
-      const { auth } = await import('./firebase-init.js');
+      const firebaseClient = await firebaseInitPromise;
+      if (!firebaseClient) throw new Error('Firebase client unavailable');
+      const { auth } = firebaseClient;
       const { signInWithCustomToken } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
       await signInWithCustomToken(auth, result.customToken);
     } catch (e) {
@@ -48,7 +54,7 @@ export async function login(email, password) {
 }
 
 export async function register(data) {
-  return request('/api/auth/register', { method: 'POST', body: JSON.stringify(data) });
+  return request('/api/auth/register', { method: 'POST', body: JSON.stringify(data), skipAuth: true });
 }
 
 export async function logout() {
@@ -159,6 +165,6 @@ export async function fetchUserProfile() {
 }
 
 export async function forgotPassword(email) {
-  await request('/api/auth/password-reset', { method: 'POST', body: JSON.stringify({ email }) });
+  await request('/api/auth/password-reset', { method: 'POST', body: JSON.stringify({ email }), skipAuth: true });
   return true;
 }

@@ -40,6 +40,11 @@
   user-select: none;
 }
 
+/* The side panels use flex display rules; keep the HTML hidden state authoritative. */
+.meeting-room-layout [hidden] {
+  display: none !important;
+}
+
 /* ---------- Top Bar ---------- */
 .meeting-topbar {
   display: flex;
@@ -399,7 +404,8 @@
   background: #f8fafc;
   flex-shrink: 0;
   overflow-x: auto;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .side-panel-tabs::-webkit-scrollbar {
@@ -452,6 +458,32 @@
   flex-direction: column;
   background: #ffffff;
   color: #0f172a;
+  min-width: 0;
+}
+
+.side-panel-body > [id^="panel-"] {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#panel-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#panel-chat .chat-messages {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  align-items: stretch;
+  overflow-y: auto;
+}
+
+#panel-copilot {
+  height: auto !important;
+  min-height: 0;
 }
 
 /* Chat */
@@ -477,11 +509,16 @@
   align-items: flex-start;
   gap: 3px;
   max-width: 85%;
+  min-width: 0;
 }
 
 .chat-message.own {
   align-self: flex-end;
   align-items: flex-end;
+}
+
+.chat-message .chat-bubble {
+  max-width: 100%;
 }
 
 .chat-sender {
@@ -500,7 +537,11 @@
   color: #0f172a;
   line-height: 1.45;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-  word-break: break-word;
+  width: fit-content;
+  max-width: min(85vw, 28rem);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .chat-message.own .chat-bubble {
@@ -534,6 +575,38 @@
   gap: 8px;
   background: #ffffff;
   flex-shrink: 0;
+}
+
+.copilot-prompt-pill {
+  flex: 0 0 auto;
+  min-width: 112px;
+  max-width: 150px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid #c7d2fe;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.copilot-chat-feed {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.copilot-message-ai,
+.copilot-message-user {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.5;
 }
 
 .chat-input {
@@ -885,6 +958,124 @@ input:checked + .switch-slider:before {
   border: 1px solid #e2e8f0;
   border-radius: var(--meet-radius-full);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+/* Keep meeting popovers anchored to the control dock instead of the document flow. */
+.reactions-dock-popover,
+.soundboard-popover,
+.video-fx-menu {
+  position: absolute;
+  z-index: 60;
+  bottom: 104px;
+  left: 50% !important;
+  right: auto;
+  transform: translateX(-50%) !important;
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+  padding: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.2);
+}
+
+.reactions-dock-popover {
+  align-items: center;
+  gap: 8px;
+}
+
+.reactions-dock-popover .reaction-btn {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 50%;
+  background: #f1f5f9;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.soundboard-popover {
+  grid-template-columns: repeat(2, minmax(125px, 1fr));
+  gap: 8px;
+}
+
+.sound-effect-btn,
+.fx-option-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #0f172a;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sound-effect-btn span:last-child,
+.fx-option-btn span {
+  overflow-wrap: anywhere;
+}
+
+.video-fx-menu {
+  flex-direction: column;
+  width: min(280px, calc(100vw - 24px));
+  gap: 5px;
+}
+
+.fx-option-btn.active {
+  border-color: #a5b4fc;
+  background: #eef2ff;
+  color: #4338ca;
+}
+
+.slide-presentation-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #0f172a;
+}
+
+.slide-viewport {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  place-items: center;
+  overflow: auto;
+  padding: clamp(12px, 3vw, 36px);
+  background: radial-gradient(ellipse at top, #26344c, #0b1220 72%);
+}
+
+.slide-content-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  width: min(960px, 100%);
+  min-height: min(66vh, 560px);
+  padding: clamp(20px, 5vw, 52px);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 22px;
+  background: linear-gradient(145deg, #1e293b, #111827);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.4);
+}
+
+.laser-pointer-dot {
+  position: absolute;
+  z-index: 3;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 18px #ef4444;
+  pointer-events: none;
 }
 
 .control-btn {

@@ -14,6 +14,24 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
 }[char]));
 
+function cleanMeetingText(value) {
+  let text = String(value ?? '');
+  // AI and legacy meeting records can contain already-escaped HTML entities.
+  for (let i = 0; i < 2 && /&(?:amp|lt|gt|quot|#0?39);/i.test(text); i++) {
+    const decoder = document.createElement('textarea');
+    decoder.innerHTML = text;
+    text = decoder.value;
+  }
+  return text
+    .replace(/\*\*(.*?)\*\*/gs, '$1')
+    .replace(/__(.*?)__/gs, '$1')
+    .replace(/(^|\s)[*_]([^*_\n]+)[*_](?=\s|$)/g, '$1$2')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim();
+}
+
 let activeMeetingCleanup = null;
 
 export async function render(container) {
@@ -296,7 +314,7 @@ export async function render(container) {
                 </div>
 
                 <!-- Live Talk-Time & Engagement Analytics Widget -->
-                <div class="host-section-card" style="padding:12px; background:#f8fafc; border-radius:12px; border:1px solid #e2e8f0;">
+                  <div class="host-section-card" id="engagement-analytics-card" style="padding:12px; background:#f8fafc; border-radius:12px; border:1px solid #e2e8f0;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                     <span style="font-size:0.82rem; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:6px;">
                       📊 Live Talk-Time Distribution
@@ -545,7 +563,7 @@ export async function render(container) {
                 <div class="host-section-card">
                   <div class="host-section-title">📝 Confidential Meeting Notes</div>
                   <p style="font-size:0.75rem; color:var(--meet-text-muted); margin-bottom:8px;">Notes saved here are synchronized with the mentorship dossier.</p>
-                  <textarea id="meeting-notes" class="meeting-notes-area" placeholder="Enter session notes, action items, or feedback for the mentee...">${escapeHtml(meeting.notes?.summary || '')}</textarea>
+                  <textarea id="meeting-notes" class="meeting-notes-area" placeholder="Enter session notes, action items, or feedback for the mentee...">${escapeHtml(cleanMeetingText(meeting.notes?.summary || ''))}</textarea>
                   <button class="btn-join-main" id="save-meeting-notes" style="padding:10px 16px; font-size:0.875rem; margin-top:8px;">Save Session Notes</button>
                 </div>
 
@@ -1898,6 +1916,7 @@ export async function render(container) {
   const videoFxMenu = document.getElementById('video-fx-menu');
 
   btnVideoFx?.addEventListener('click', () => {
+    if (!videoFxMenu) return;
     videoFxMenu.style.display = videoFxMenu.style.display === 'none' ? 'flex' : 'none';
   });
 
@@ -1928,7 +1947,9 @@ export async function render(container) {
   const reactionsPopover = document.getElementById('reactions-popover');
 
   btnToggleReactions?.addEventListener('click', () => {
+    if (!reactionsPopover) return;
     reactionsPopover.style.display = reactionsPopover.style.display === 'none' ? 'flex' : 'none';
+    btnToggleReactions.classList.toggle('active', reactionsPopover.style.display !== 'none');
   });
 
   document.querySelectorAll('.reaction-btn[data-emoji]').forEach(btn => {
@@ -2456,10 +2477,10 @@ export async function render(container) {
       const riskEl = document.getElementById('rpt-risk');
 
       if (topicEl && insights.topic) topicEl.value = insights.topic;
-      if (issuesEl && insights.issuesDiscussed) issuesEl.value = insights.issuesDiscussed;
-      if (actionsEl && insights.actionItems) actionsEl.value = insights.actionItems;
-      if (remarksEl && insights.remarks) remarksEl.value = insights.remarks;
-      if (confEl && insights.confidentialObservations) confEl.value = insights.confidentialObservations;
+      if (issuesEl && insights.issuesDiscussed) issuesEl.value = cleanMeetingText(insights.issuesDiscussed);
+      if (actionsEl && insights.actionItems) actionsEl.value = cleanMeetingText(insights.actionItems);
+      if (remarksEl && insights.remarks) remarksEl.value = cleanMeetingText(insights.remarks);
+      if (confEl && insights.confidentialObservations) confEl.value = cleanMeetingText(insights.confidentialObservations);
       if (riskEl && insights.riskLevel) riskEl.value = insights.riskLevel;
 
       // Add tasks to session notes
@@ -2524,10 +2545,10 @@ export async function render(container) {
       const riskEl = document.getElementById('rpt-risk');
 
       if (topicEl && report.topic) topicEl.value = report.topic;
-      if (issuesEl && report.issuesDiscussed) issuesEl.value = report.issuesDiscussed;
-      if (actionsEl && report.actionItems) actionsEl.value = report.actionItems;
-      if (remarksEl && report.remarks) remarksEl.value = report.remarks;
-      if (confEl && report.confidentialObservations) confEl.value = report.confidentialObservations;
+      if (issuesEl && report.issuesDiscussed) issuesEl.value = cleanMeetingText(report.issuesDiscussed);
+      if (actionsEl && report.actionItems) actionsEl.value = cleanMeetingText(report.actionItems);
+      if (remarksEl && report.remarks) remarksEl.value = cleanMeetingText(report.remarks);
+      if (confEl && report.confidentialObservations) confEl.value = cleanMeetingText(report.confidentialObservations);
       if (riskEl && report.riskLevel) riskEl.value = report.riskLevel;
 
       if (typeof openPanelTab === 'function') openPanelTab('report');
@@ -2581,6 +2602,15 @@ export async function render(container) {
       sidePanelTitle.textContent = titles[panelName] || 'Meeting Panel';
     }
   }
+
+  document.getElementById('btn-toggle-engagement')?.addEventListener('click', () => {
+    const card = document.getElementById('engagement-analytics-card');
+    const button = document.getElementById('btn-toggle-engagement');
+    if (!card || !button) return;
+    card.hidden = !card.hidden;
+    button.setAttribute('aria-expanded', String(!card.hidden));
+    if (!card.hidden) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
 
   document.getElementById('btn-toggle-chat')?.addEventListener('click', () => {
     if (!sidePanel.classList.contains('hidden') && document.querySelector('.side-panel-tab.active')?.dataset.panel === 'chat') {
@@ -3458,14 +3488,17 @@ export async function render(container) {
   const soundboardPopover = document.getElementById('soundboard-popover');
 
   btnSoundboard?.addEventListener('click', () => {
+    if (!soundboardPopover) return;
     soundboardPopover.style.display = soundboardPopover.style.display === 'none' ? 'grid' : 'none';
+    btnSoundboard.classList.toggle('active', soundboardPopover.style.display !== 'none');
   });
 
   document.querySelectorAll('.sound-effect-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const snd = btn.dataset.sound;
       playSynthesizedSound(snd);
-      soundboardPopover.style.display = 'none';
+      if (soundboardPopover) soundboardPopover.style.display = 'none';
+      btnSoundboard?.classList.remove('active');
       await signaling.sendSoundFx(snd);
       showToast(`Triggered sound cue: ${snd.toUpperCase()}`, 'success');
     });
@@ -3604,7 +3637,7 @@ ${actionSummary}
 `.trim();
 
     const notesArea = document.getElementById('meeting-notes');
-    if (notesArea) notesArea.value = synthesizedMOM;
+    if (notesArea) notesArea.value = cleanMeetingText(synthesizedMOM);
 
     const rptIssues = document.getElementById('rpt-issues');
     if (rptIssues) rptIssues.value = `Discussed: ${checkedAgendas.join('; ') || 'Academic and career milestones'}. Diagnostic score: ${quizScore}/${quizQuestions.length}.`;
@@ -3641,7 +3674,7 @@ ${actionSummary}
 
   document.getElementById('save-meeting-notes')?.addEventListener('click', async () => {
     try {
-      const summary = document.getElementById('meeting-notes').value.trim();
+      const summary = cleanMeetingText(document.getElementById('meeting-notes').value);
       await MeetingService.update(meetingId, { notes: { ...(meeting.notes || {}), summary } });
       showToast('Session notes saved securely', 'success');
     } catch (e) {
@@ -3669,10 +3702,10 @@ ${actionSummary}
         enrollment: row.querySelector('.rpt-senroll')?.value.trim()
       })).filter(s => s.name || s.enrollment);
 
-      const issuesDiscussed = document.getElementById('rpt-issues')?.value.trim() || '';
-      const actionItems = document.getElementById('rpt-actions')?.value.trim() || '';
-      const remarks = document.getElementById('rpt-remarks')?.value.trim() || '';
-      const confidentialObservations = document.getElementById('rpt-confidential')?.value.trim() || '';
+      const issuesDiscussed = cleanMeetingText(document.getElementById('rpt-issues')?.value || '');
+      const actionItems = cleanMeetingText(document.getElementById('rpt-actions')?.value || '');
+      const remarks = cleanMeetingText(document.getElementById('rpt-remarks')?.value || '');
+      const confidentialObservations = cleanMeetingText(document.getElementById('rpt-confidential')?.value || '');
       const riskLevel = document.getElementById('rpt-risk')?.value || 'NOT_ASSESSED';
 
       const reportData = {
@@ -4546,7 +4579,7 @@ ${actionSummary}
     const finalTopic = insights.topic || insights.agenda || meeting.type || 'Mentorship Session Review';
     
     // Ensure issuesDiscussed is never a raw verbatim dialogue dump
-    let finalIssues = (insights.issuesDiscussed || '').trim();
+    let finalIssues = cleanMeetingText(insights.issuesDiscussed || '');
     if (!finalIssues || /\[\d{2}:\d{2}\]/.test(finalIssues) || finalIssues.length < 10) {
       const fallback = AIService._fallbackExtraction({
         transcript: combinedTranscript,
@@ -4562,9 +4595,9 @@ ${actionSummary}
       if (!insights.remarks) insights.remarks = fallback.remarks;
     }
 
-    const finalActions = insights.actionItems || '';
-    const finalRemarks = insights.remarks || '';
-    const finalConfidential = insights.confidentialObservations || '';
+    const finalActions = cleanMeetingText(insights.actionItems || '');
+    const finalRemarks = cleanMeetingText(insights.remarks || '');
+    const finalConfidential = cleanMeetingText(insights.confidentialObservations || '');
     const finalRisk = insights.riskLevel || 'NOT_ASSESSED';
     const finalSignals = insights.riskSignals || [];
     const finalTasks = insights.tasks || [];
@@ -4575,7 +4608,7 @@ ${actionSummary}
           .map(l => l.replace(/^\[\d{2}:\d{2}\]\s*(?:\[?[A-Za-z\s]+\]?:)?\s*/, '').trim())
           .filter(l => l.length > 12 && !/^(hello|hi|yes|no|ok|thank|sir|bye)/i.test(l))
           .slice(0, 4)
-          .map(l => `• "${l}"`)
+          .map(l => `• "${cleanMeetingText(l)}"`)
           .join('\n')
       : '';
 
