@@ -5,7 +5,8 @@
 /* ─── Floating Launcher Button (FAB) ────────────────────────────────────── */
 .lumina-ai-fab {
   position: fixed;
-  bottom: 24px;
+  /* Keep the launcher clear of chat composers and fixed navigation controls. */
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   right: 24px;
   z-index: 999;
   display: flex;
@@ -72,12 +73,13 @@
 /* ─── Assistant Chat Panel / Window ─────────────────────────────────────── */
 .lumina-ai-window {
   position: fixed;
-  bottom: 84px;
+  bottom: calc(148px + env(safe-area-inset-bottom, 0px));
   right: 24px;
   width: 420px;
   max-width: calc(100vw - 32px);
   height: 600px;
-  max-height: calc(100vh - 120px);
+  max-height: calc(100vh - 176px);
+  max-height: calc(100dvh - 176px);
   background: var(--bg-card, #131328);
   border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
   border-radius: 20px;
@@ -631,8 +633,8 @@
 /* ─── Mobile Responsiveness ─────────────────────────────────────────────── */
 @media (max-width: 600px) {
   .lumina-ai-fab {
-    bottom: 18px;
-    right: 18px;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    right: 12px;
     padding: 10px 14px;
     font-size: 0.8rem;
   }

@@ -1,5 +1,5 @@
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, constr
+from typing import Optional, Union
 from datetime import datetime
 from app.models.enums import RiskLevel
 
@@ -36,12 +36,14 @@ class StudentProfileResponse(BaseModel):
 class StudentProfileUpdate(BaseModel):
     name: Optional[str] = None
     phone: Optional[str] = None
-    interests: Optional[list[str]] = None
-    skills: Optional[list[str]] = None
+    enrollmentNumber: Optional[constr(max_length=40)] = None
+    interests: Optional[Union[str, list[str]]] = None
+    skills: Optional[Union[str, list[str]]] = None
     careerGoal: Optional[str] = None
 
     class Config:
         extra = 'forbid'
+
 
 class StudentDashboardResponse(BaseModel):
     profile: StudentProfileResponse

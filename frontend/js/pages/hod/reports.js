@@ -59,9 +59,11 @@ export async function render(container) {
       <div class="dashboard-container">
         <!-- TOP TOOLBAR & MASTER EXPORTS -->
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
-          <div>
-            <h2 style="font-size:1.25rem; font-weight:800; margin:0;">${dept || 'Department'} Mentorship & Workload Center</h2>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="/assets/images/mit_adt_logo.png" alt="MIT-ADT University" width="42" height="42" style="width:42px;height:42px;object-fit:contain;border-radius:8px;background:#fff;padding:3px;">
+            <div><h2 style="font-size:1.25rem; font-weight:800; margin:0;">${dept || 'Department'} Mentorship & Workload Center</h2>
             <p style="color:var(--text-muted); font-size:0.85rem; margin:2px 0 0;">Comprehensive oversight of mentor workload, capacity, allocation audit trails & mentee analytics</p>
+            </div>
           </div>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <button class="btn btn-sm btn-secondary" id="btn-export-excel" style="display:flex; align-items:center; gap:6px; font-weight:600;">

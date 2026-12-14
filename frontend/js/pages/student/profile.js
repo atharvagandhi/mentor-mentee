@@ -9,6 +9,7 @@ import { StudentService, StatsService } from '/js/services.js';
 import { escapeHtml } from '/js/utils.js';
 import { t } from '/js/i18n.js';
 import { AttendanceService, ResultService } from '/js/services/academic-service.js';
+import { api } from '/js/api.js';
 
 function riskBadge(r) {
   const cls = { HIGH: 'badge-danger', MEDIUM: 'badge-warning', LOW: 'badge-success' }[r] || 'badge-muted';
@@ -122,7 +123,8 @@ export async function render(container) {
           </div>
           <div class="form-group">
             <label class="form-label">${t('profile.prn', 'Enrollment / PRN')}</label>
-            <input type="text" id="p-roll" class="form-input" value="${escapeHtml(profile.enrollmentNumber || '')}" readonly style="opacity:0.65;cursor:not-allowed;">
+            <input type="text" id="p-roll" class="form-input" value="${escapeHtml(profile.enrollmentNumber || '')}" maxlength="40" autocomplete="off" aria-describedby="p-roll-help">
+            <small id="p-roll-help" style="display:block;margin-top:5px;color:var(--text-muted);font-size:.75rem;">Enter your official PRN or enrollment number. It must be unique.</small>
           </div>
           <div class="form-group" style="grid-column:1/-1;">
             <label class="form-label">Areas of Academic Interest</label>
@@ -170,6 +172,7 @@ export async function render(container) {
   document.getElementById('btn-save')?.addEventListener('click', async () => {
     const updates = {
       name:       document.getElementById('p-name').value.trim(),
+      enrollmentNumber: document.getElementById('p-roll').value.trim(),
       interests:  document.getElementById('p-interests').value.trim(),
       skills:     document.getElementById('p-skills').value.trim(),
       careerGoal: document.getElementById('p-career').value.trim()
@@ -177,7 +180,7 @@ export async function render(container) {
     const btn = document.getElementById('btn-save');
     if (btn) btn.disabled = true;
     try {
-      await StudentService.update(user.id, updates);
+      await api.put('/student/profile', updates);
       Object.assign(profile, updates);
       showToast(t('common.save', 'Profile updated successfully!'), 'success');
     } catch (err) {

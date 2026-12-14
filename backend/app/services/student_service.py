@@ -3,7 +3,7 @@ from app.repositories.faculty_repository import FacultyRepository
 from app.repositories.meeting_repository import MeetingRepository
 from app.repositories.issue_repository import IssueRepository
 from app.repositories.action_item_repository import ActionItemRepository
-from app.core.exceptions import NotFoundException
+from app.core.exceptions import BadRequestException, NotFoundException
 
 class StudentService:
     def __init__(self):
@@ -20,7 +20,18 @@ class StudentService:
         return profile
 
     def update_profile(self, student_id: str, data):
-        self.student_repo.update(student_id, data.dict(exclude_unset=True))
+        updates = data.dict(exclude_unset=True)
+        if 'enrollmentNumber' in updates:
+            enrollment = str(updates['enrollmentNumber'] or '').strip()
+            normalized = enrollment.casefold()
+            if normalized:
+                matches = self.student_repo.query(filters=[('enrollmentNumberNormalized', '==', normalized)])
+                matches.extend(self.student_repo.query(filters=[('enrollmentNumber', '==', enrollment)]))
+                if any(student.get('id') != student_id for student in matches):
+                    raise BadRequestException('This PRN or enrollment number is already in use')
+            updates['enrollmentNumber'] = enrollment
+            updates['enrollmentNumberNormalized'] = normalized or None
+        self.student_repo.update(student_id, updates)
         return self.get_profile(student_id)
 
     def get_mentor(self, student_id: str):

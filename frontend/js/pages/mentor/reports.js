@@ -232,9 +232,11 @@ export async function render(container) {
 
         <!-- ── Header Toolbar ── -->
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px;">
-          <div>
-            <h2 style="font-size:1.2rem;font-weight:800;margin:0;">📊 My Mentorship Report Center</h2>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="/assets/images/mit_adt_logo.png" alt="MIT-ADT University" width="42" height="42" style="width:42px;height:42px;object-fit:contain;border-radius:8px;background:#fff;padding:3px;">
+            <div><h2 style="font-size:1.2rem;font-weight:800;margin:0;">📊 My Mentorship Report Center</h2>
             <p style="color:var(--text-muted);font-size:0.82rem;margin:3px 0 0;">Download cohort reports or meeting records for individual sessions</p>
+            </div>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <button class="btn btn-sm" id="btn-ai-cohort-audit" style="display:flex;align-items:center;gap:6px;font-weight:700;background:linear-gradient(135deg, #6366f1, #a855f7);color:white;border:none;border-radius:10px;padding:8px 16px;box-shadow:0 4px 12px rgba(99,102,241,0.3);">

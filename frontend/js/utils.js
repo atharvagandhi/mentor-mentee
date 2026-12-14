@@ -11,6 +11,27 @@ export function escapeHtml(value) {
     }[char]));
 }
 
+// Render untrusted plain text or Markdown in a small, safe subset suitable for
+// meeting notes. Decode legacy HTML entities before escaping to avoid displaying
+// values such as `&amp;` literally when older records were encoded twice.
+export function formatMeetingText(value) {
+    let text = String(value ?? '');
+    for (let i = 0; i < 2 && /&(?:amp|lt|gt|quot|#0?39);/i.test(text); i++) {
+        const decoder = document.createElement('textarea');
+        decoder.innerHTML = text;
+        text = decoder.value;
+    }
+    return escapeHtml(text)
+        .replace(/\*\*\*([^*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>')
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
+        .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
+        .replace(/(^|[^_])_([^_\n]+)_(?!_)/g, '$1<em>$2</em>')
+        .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+        .replace(/^\s{0,3}#{1,6}\s+(.+)$/gm, '<strong>$1</strong>')
+        .replace(/\n/g, '<br>');
+}
+
 export function departmentScope(user) {
   if (user?.departmentId) return `id:${user.departmentId}`;
   const department = String(user?.department || '');

@@ -14,7 +14,8 @@ export async function openProfileModal() {
     return;
   }
 
-  // Remove existing modal if any
+  // Dispose any previous instance, including its global keyboard listener.
+  modalContainer?.();
   document.getElementById('global-faculty-profile-modal')?.remove();
 
   // Fetch freshest data from Firestore
@@ -33,17 +34,17 @@ export async function openProfileModal() {
   const initials = escapeHtml((profile.name || 'User').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2));
 
   const modalHtml = `
-    <div id="global-faculty-profile-modal" class="modal-backdrop" style="display:flex;z-index:10000;background:rgba(0,0,0,0.75);backdrop-filter:blur(5px);position:fixed;inset:0;justify-content:center;align-items:center;padding:16px;">
-      <div class="modal card fade-in" style="max-width:680px;width:100%;max-height:90vh;overflow-y:auto;background:var(--bg-card,#1e293b);border:1px solid var(--border);border-radius:16px;padding:clamp(16px, 4vw, 28px);box-shadow:0 20px 50px rgba(0,0,0,0.4);">
+    <div id="global-faculty-profile-modal" class="modal-backdrop" role="presentation" style="display:flex;z-index:10000;background:rgba(0,0,0,0.75);backdrop-filter:blur(5px);position:fixed;inset:0;justify-content:center;align-items:center;padding:16px;">
+      <div class="modal card fade-in" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title" tabindex="-1" style="max-width:680px;width:100%;max-height:min(90vh,900px);overflow-y:auto;background:var(--bg-card,#1e293b);border:1px solid var(--border);border-radius:16px;padding:clamp(16px, 4vw, 28px);box-shadow:0 20px 50px rgba(0,0,0,0.4);">
         
         <!-- Modal Header -->
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;border-bottom:1px solid var(--border);padding-bottom:16px;">
+        <div style="position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:20px;border-bottom:1px solid var(--border);padding:10px 0 16px;background:var(--bg-card,#1e293b);">
           <div style="display:flex;align-items:center;gap:16px;">
             <div class="avatar avatar-lg" style="width:58px;height:58px;font-size:1.4rem;font-weight:700;background:linear-gradient(135deg,var(--accent,#6366f1),#8b5cf6);color:white;display:flex;align-items:center;justify-content:center;border-radius:50%;box-shadow:0 4px 12px rgba(99,102,241,0.3);">
               ${initials}
             </div>
             <div>
-              <h3 style="margin:0;font-size:1.25rem;font-weight:700;color:var(--text-primary);display:flex;align-items:center;gap:8px;">
+              <h3 id="profile-modal-title" style="margin:0;font-size:1.25rem;font-weight:700;color:var(--text-primary);display:flex;align-items:center;gap:8px;">
                 ${escapeHtml(profile.name || 'Faculty Profile')}
                 <span class="badge badge-accent" style="font-size:0.72rem;padding:3px 10px;border-radius:20px;letter-spacing:0.04em;">${escapeHtml(role)}</span>
               </h3>
@@ -52,12 +53,12 @@ export async function openProfileModal() {
               </p>
             </div>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" id="close-profile-modal-btn" style="font-size:1.3rem;line-height:1;padding:6px 10px;cursor:pointer;">✕</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="close-profile-modal-btn" aria-label="Close profile" title="Close profile (Esc)" style="font-size:1.3rem;line-height:1;padding:6px 10px;cursor:pointer;flex-shrink:0;">✕</button>
         </div>
 
         <!-- Form Content -->
         <form id="faculty-profile-form">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;">
             
             <div class="form-group">
               <label class="form-label" style="font-weight:600;font-size:0.85rem;">Full Name</label>
@@ -136,16 +137,30 @@ export async function openProfileModal() {
     field: 'phone',
     currentVerified: profile.phoneVerified === true
   });
+  const previousBodyOverflow = document.body.style.overflow;
+  document.body.style.overflow = 'hidden';
 
   const closeModal = () => {
     phoneOtp.dispose();
+    document.removeEventListener('keydown', onModalKeydown);
+    document.body.style.overflow = previousBodyOverflow;
     modal?.remove();
+    if (modalContainer === closeModal) modalContainer = null;
   };
+  modalContainer = closeModal;
+  const onModalKeydown = event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeModal();
+    }
+  };
+  document.addEventListener('keydown', onModalKeydown);
   document.getElementById('close-profile-modal-btn')?.addEventListener('click', closeModal);
   document.getElementById('cancel-profile-modal-btn')?.addEventListener('click', closeModal);
   modal?.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });
+  modal?.querySelector('[role="dialog"]')?.focus({ preventScroll: true });
 
   document.getElementById('faculty-profile-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
