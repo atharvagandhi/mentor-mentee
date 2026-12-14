@@ -600,6 +600,15 @@ export async function render(container) {
           const recUrl = recordingResult?.recordingUrl || '';
           const protectedLocalRecording = recordingResult?.recordingStorage === 'local_storage'
             || String(recUrl).includes('/recording/content');
+          const reportPreviewMarkdown = () => [
+            `### ${topic}`,
+            `**Issues Discussed**\n${body.querySelector('#ai-rpt-issues')?.value || 'Not recorded.'}`,
+            `**Action Items & Remedial Measures**\n${body.querySelector('#ai-rpt-actions')?.value || 'Not recorded.'}`,
+            `**Student Tasks**\n${body.querySelector('#ai-rpt-tasks')?.value || 'Not recorded.'}`,
+            `**Risk Assessment**\n${body.querySelector('#ai-rpt-risk')?.selectedOptions[0]?.textContent || existingRisk}`,
+            `**Confidential Faculty Observations**\n${body.querySelector('#ai-rpt-confidential')?.value || 'Not recorded.'}`,
+            `**Additional Remarks**\n${body.querySelector('#ai-rpt-remarks')?.value || 'Not recorded.'}`
+          ].join('\n\n');
 
           body.innerHTML = `
             <div style="margin-bottom:16px;padding:14px;background:var(--bg-secondary,#f8fafc);border-radius:12px;border:1px solid var(--border);">
@@ -617,6 +626,21 @@ export async function render(container) {
                 </div>
               `) : ''}
             </div>
+
+            <details class="ai-report-formatted-preview" open>
+              <summary><i class="ph ph-text-aa" aria-hidden="true"></i> Formatted AI report preview</summary>
+              <div id="ai-report-formatted-preview-content" class="ai-report-formatted-preview-content">
+                ${AIService.formatMarkdown([
+                  `### ${topic}`,
+                  `**Issues Discussed**\n${report.issuesDiscussed || 'Not recorded.'}`,
+                  `**Action Items & Remedial Measures**\n${report.actionItems || 'Not recorded.'}`,
+                  `**Student Tasks**\n${existingTasks || 'Not recorded.'}`,
+                  `**Risk Assessment**\n${existingRisk}`,
+                  `**Confidential Faculty Observations**\n${existingConfidential || 'Not recorded.'}`,
+                  `**Additional Remarks**\n${report.remarks || 'Not recorded.'}`
+                ].join('\n\n'))}
+              </div>
+            </details>
 
             <div class="form-group" style="margin-bottom:12px;">
               <label style="font-weight:700;font-size:0.82rem;color:var(--text-secondary);">Issues Discussed</label>
@@ -657,6 +681,14 @@ export async function render(container) {
               </button>
             </div>
           `;
+
+          const previewContent = body.querySelector('#ai-report-formatted-preview-content');
+          const updateReportPreview = () => {
+            if (previewContent) previewContent.innerHTML = AIService.formatMarkdown(reportPreviewMarkdown());
+          };
+          body.querySelectorAll('#ai-rpt-issues, #ai-rpt-actions, #ai-rpt-tasks, #ai-rpt-risk, #ai-rpt-confidential, #ai-rpt-remarks')
+            .forEach(field => field.addEventListener('input', updateReportPreview));
+          body.querySelector('#ai-rpt-risk')?.addEventListener('change', updateReportPreview);
 
           body.querySelector('#btn-ai-rpt-close')?.addEventListener('click', () => modal.style.display = 'none');
           body.querySelector('#btn-download-protected-recording')?.addEventListener('click', async (event) => {

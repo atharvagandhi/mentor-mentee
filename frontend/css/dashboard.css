@@ -2571,3 +2571,49 @@
 #ai-meeting-intelligence [style*="color: #fca5a5"] {
   color: #334155 !important;
 }
+.ai-report-formatted-preview {
+  margin: 0 0 14px;
+  overflow: hidden;
+  border: 1px solid #d8d2fb;
+  border-radius: 12px;
+  background: #faf9ff;
+}
+
+.ai-report-formatted-preview > summary {
+  padding: 11px 14px;
+  color: #4930b6;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ai-report-formatted-preview-content {
+  max-height: 270px;
+  overflow: auto;
+  padding: 2px 16px 14px;
+  color: #263247;
+  font-size: .84rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ai-report-formatted-preview-content .ai-md-h4 {
+  margin: 4px 0 8px;
+  color: #4930b6;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.ai-report-formatted-preview-content strong { color: #172033; font-weight: 800; }
+.ai-report-formatted-preview-content .ai-md-ul,
+.ai-report-formatted-preview-content .ai-md-ol { padding-left: 20px; }
+.ai-report-formatted-preview-content .ai-md-li,
+.ai-report-formatted-preview-content .ai-md-oli { margin: 3px 0; }
+.ai-report-formatted-preview-content .ai-inline-code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #eeebff;
+  color: #4930b6;
+  font-family: ui-monospace, monospace;
+}
+.ai-report-formatted-preview-content .ai-md-p-gap { height: 8px; }

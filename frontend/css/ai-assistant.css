@@ -770,3 +770,12 @@
   background: #cbd5e1;
   color: #1e293b;
 }
+
+.lumina-ai-msg.assistant .lumina-ai-bubble strong {
+  color: #312e81;
+  font-weight: 800;
+}
+
+.lumina-ai-msg.assistant .lumina-ai-bubble em {
+  font-style: italic;
+}

@@ -9,21 +9,38 @@ import { showToast } from '/js/components/toast.js';
 import { escapeHtml } from '/js/utils.js';
 import { getUserProfile } from '/js/auth.js';
 
-function cleanReportText(value) {
+function cleanReportText(value, { preserveEmphasis = false } = {}) {
   let text = String(value ?? '');
   for (let i = 0; i < 2 && /&(?:amp|lt|gt|quot|#0?39);/i.test(text); i++) {
     const decoder = document.createElement('textarea');
     decoder.innerHTML = text;
     text = decoder.value;
   }
+  if (!preserveEmphasis) {
+    text = text
+      .replace(/\*\*(.*?)\*\*/gs, '$1')
+      .replace(/__(.*?)__/gs, '$1')
+      .replace(/(^|\s)[*_]([^*_\n]+)[*_](?=\s|$)/g, '$1$2')
+      .replace(/`([^`]+)`/g, '$1');
+  }
+
   return text
-    .replace(/\*\*(.*?)\*\*/gs, '$1')
-    .replace(/__(.*?)__/gs, '$1')
-    .replace(/(^|\s)[*_]([^*_\n]+)[*_](?=\s|$)/g, '$1$2')
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
-    .replace(/`([^`]+)`/g, '$1')
     .replace(/[ \t]+\n/g, '\n')
     .trim();
+}
+
+function formatMeetingReportContent(value) {
+  let html = escapeHtml(cleanReportText(value, { preserveEmphasis: true }));
+  html = html
+    .replace(/\*\*\*([^*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
+    .replace(/(^|[^_])_([^_\n]+)_(?!_)/g, '$1<em>$2</em>')
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\n/g, '<br>');
+  return html;
 }
 
 const formatAttendanceTime = value => {
@@ -914,7 +931,7 @@ export function exportMeetingSessionReport(meeting) {
 
   const getValidFirst = (...candidates) => {
     for (const c of candidates) {
-      if (isValidReportContent(c)) return cleanReportText(c);
+      if (isValidReportContent(c)) return cleanReportText(c, { preserveEmphasis: true });
     }
     return '';
   };
@@ -1151,27 +1168,27 @@ export function exportMeetingSessionReport(meeting) {
 
       <div class="section">
         <div class="section-head">Issues Discussed</div>
-        <div class="section-body">${escapeHtml(issues)}</div>
+        <div class="section-body">${formatMeetingReportContent(issues)}</div>
       </div>
 
       ${(extractedSentences && extractedSentences !== issues) ? `
       <div class="section">
         <div class="section-head">Key Sentences &amp; Dialogue Extracted from Voice Recording</div>
-        <div class="section-body" style="white-space: pre-wrap; font-size: 9pt; line-height: 1.45;">${escapeHtml(extractedSentences)}</div>
+        <div class="section-body" style="white-space: normal; font-size: 9pt; line-height: 1.45;">${formatMeetingReportContent(extractedSentences)}</div>
       </div>` : ''}
 
       <div class="section">
         <div class="section-head">Action Items &amp; Resolutions</div>
-        <div class="section-body">${escapeHtml(actions)}</div>
+        <div class="section-body">${formatMeetingReportContent(actions)}</div>
       </div>
 
       ${confidential ? `
       <div class="section">
         <div class="section-head" style="background:#fef2f2; color:#991b1b; border-color:#f87171;">🔒 Confidential Faculty Observations (Institutional Review)</div>
-        <div class="section-body" style="border-color:#f87171; background:#fffafa;">${escapeHtml(confidential)}</div>
+        <div class="section-body" style="border-color:#f87171; background:#fffafa;">${formatMeetingReportContent(confidential)}</div>
       </div>` : ''}
 
-      ${remarks ? `<div class="section"><div class="section-head">Additional Remarks</div><div class="section-body">${escapeHtml(remarks)}</div></div>` : ''}
+      ${remarks ? `<div class="section"><div class="section-head">Additional Remarks</div><div class="section-body">${formatMeetingReportContent(remarks)}</div></div>` : ''}
 
       <div class="sig-block">
         <div class="sig-block-title">Signatures &amp; Authorization</div>
