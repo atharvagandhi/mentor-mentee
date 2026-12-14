@@ -33,6 +33,11 @@ export async function render(container) {
     const resolved = issues.filter(i => i.status === 'RESOLVED').length;
 
     (container.querySelector('#section-dash-content') || {}).innerHTML = `
+      <div class="dashboard-container">
+      <nav class="dashboard-quick-actions" aria-label="Section shortcuts">
+        <a class="btn btn-sm btn-primary" href="#/section/escalations"><i class="ph ph-siren" aria-hidden="true"></i> View escalations</a>
+        <button class="btn btn-sm btn-secondary" id="btn-sec-open-import" type="button"><i class="ph ph-upload-simple" aria-hidden="true"></i> Import staff</button>
+      </nav>
       <div class="stats-grid" style="grid-template-columns:1fr 1fr;margin-bottom:24px;">
         <div class="stat-card">
           <div class="stat-icon" style="background:var(--warning)22;">
@@ -64,10 +69,6 @@ export async function render(container) {
         </div>
       </div>
 
-      <div class="card" style="padding:24px;text-align:center;">
-        <h3 style="margin-bottom:12px;">Welcome to the ${user.department || 'Section'} Portal</h3>
-        <p style="color:var(--text-secondary);margin-bottom:24px;">Manage issues escalated by Mentors specifically for your department.</p>
-        <a class="btn btn-primary" href="#/section/escalations">View Escalations</a>
       </div>
     `;
 
@@ -87,6 +88,10 @@ export async function render(container) {
         document.body.removeChild(link);
       });
     }
+
+    document.getElementById('btn-sec-open-import')?.addEventListener('click', () => {
+      document.getElementById('sec-csv-upload')?.click();
+    });
 
     const csvUpload = document.getElementById('sec-csv-upload');
     if (csvUpload) {

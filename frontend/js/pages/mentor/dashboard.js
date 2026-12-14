@@ -200,7 +200,7 @@ export async function render(container) {
     dash.innerHTML = `
       <div class="dashboard-container">
         <!-- Quick Actions Bar -->
-        <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;">
+        <div class="dashboard-quick-actions" style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;" aria-label="Mentor shortcuts">
           <a href="#/mentor/students" class="btn btn-sm btn-primary" style="display:flex; align-items:center; gap:6px; border-radius:20px; font-weight:600;">
             <i class="ph ph-users" style="font-size:1.1rem;"></i> My Students
           </a>

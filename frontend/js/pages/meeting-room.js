@@ -120,10 +120,6 @@ export async function render(container) {
                   <span class="meeting-live-dot" style="background:#34d399; box-shadow:0 0 8px #34d399;"></span>
                   <span id="network-status-text">HD 1080p • 24ms</span>
                 </span>
-                <span class="pomodoro-pill" id="btn-pomodoro-timer" role="button" tabindex="0" aria-label="Start focus timer" title="Click to start 25m Focus / Deep Work Sprint">
-                  <span>⏱️</span>
-                  <span id="pomodoro-text">Sprint 25m</span>
-                </span>
                 <span class="meeting-security-chip" id="rec-drive-indicator" style="display:none;background:rgba(239,68,68,0.18);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-weight:700;">
                   <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px #ef4444;margin-right:4px;"></span>
                   🎙️ Auto-Recording (Drive)
@@ -169,15 +165,6 @@ export async function render(container) {
                 </div>
 
                 <!-- Pre-Meeting Smart Prep Checklist Card -->
-                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px 16px; margin-bottom:18px; text-align:left; width:100%;">
-                  <div style="font-size:0.82rem; font-weight:700; color:#0284c7; margin-bottom:6px;">💡 Session Prep Recommendations:</div>
-                  <div style="font-size:0.78rem; color:#334155; line-height:1.5;">
-                    • Prepare semester backlog updates &amp; marks sheet.<br>
-                    • Keep doubts or academic questions ready to share on whiteboard.<br>
-                    • Mic and camera check completed.
-                  </div>
-                </div>
-
                 <button class="btn-join-main" id="btn-join-meeting">
                   <span>${isMentor ? '🚀 Start Meeting as Host' : 'Enter Meeting Room'}</span>
                   <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M10 17l5-5-5-5v10z"/></svg>
@@ -211,18 +198,17 @@ export async function render(container) {
               <button class="side-panel-tab active" data-panel="chat">
                 <span>💬 Chat</span>
               </button>
-              <button class="side-panel-tab" data-panel="copilot">
-                <span>🧠 Copilot</span>
-              </button>
               <button class="side-panel-tab" data-panel="participants">
                 <span>👥 People</span>
               </button>
-              <button class="side-panel-tab" data-panel="tools">
-                <span>🎨 Tools</span>
-              </button>
-              <button class="side-panel-tab" data-panel="transcript">
-                <span>📜 Transcript</span>
-              </button>
+              <details class="meeting-side-more">
+                <summary class="side-panel-tab">More</summary>
+                <div class="meeting-side-more-menu">
+                  <button type="button" class="side-panel-tab" data-panel="copilot">AI Copilot</button>
+                  <button type="button" class="side-panel-tab" data-panel="tools">Collaboration tools</button>
+                  <button type="button" class="side-panel-tab" data-panel="transcript">Transcript</button>
+                </div>
+              </details>
               ${isMentor ? `
               <button class="side-panel-tab" data-panel="controls">
                 <span>🛡️ Controls</span>
@@ -744,126 +730,53 @@ export async function render(container) {
 
         <!-- Bottom Controls Dock -->
         <div class="meeting-controls-dock-wrap">
-          <footer class="meeting-controls">
-            <!-- Microphone -->
-            <button class="control-btn" id="btn-mic" title="Toggle Microphone">
-              <span class="control-btn-icon">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.39-.9.88C17 14.15 14.8 16 12 16s-5-.15-5.01-4.12c0-.49-.41-.88-.9-.88s-.89.39-.89.88c0 5.05 3.91 9.14 8.8 9.87V24h2v-2.25c4.89-.73 8.8-4.82 8.8-9.87 0-.49-.4-.88-.89-.88z"/></svg>
-              </span>
+          <footer class="meeting-controls" aria-label="Meeting controls">
+            <button class="control-btn" id="btn-mic" type="button" title="Toggle microphone" aria-label="Toggle microphone">
+              <span class="control-btn-icon"><i class="ph ph-microphone" aria-hidden="true"></i></span>
               <span class="control-btn-label" id="label-mic">Mic</span>
             </button>
-
-            <!-- Camera -->
-            <button class="control-btn" id="btn-cam" title="Toggle Camera">
-              <span class="control-btn-icon">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M15 8v8H5V8h10m1-2H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4V7c0-.55-.45-1-1-1z"/></svg>
-              </span>
+            <button class="control-btn" id="btn-cam" type="button" title="Toggle camera" aria-label="Toggle camera">
+              <span class="control-btn-icon"><i class="ph ph-video-camera" aria-hidden="true"></i></span>
               <span class="control-btn-label" id="label-cam">Camera</span>
             </button>
-
-            <!-- Video FX -->
-            <button class="control-btn" id="btn-video-fx-toggle" title="Camera Studio Filters">
-              <span class="control-btn-icon" style="color:#38bdf8;">
-                <i class="ph ph-magic-wand" style="font-size:1.3rem;"></i>
-              </span>
-              <span class="control-btn-label">FX</span>
-            </button>
-
-            <!-- Screen Share -->
-            <button class="control-btn" id="btn-screen" title="Share Screen">
-              <span class="control-btn-icon">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.11-.9-2-2-2H4c-1.11 0-2 .89-2 2v10c0 1.1.89 2 2 2H0v2h24v-2h-4zM4 16V6h16v10H4z"/></svg>
-              </span>
+            <button class="control-btn" id="btn-screen" type="button" title="Share screen" aria-label="Share screen">
+              <span class="control-btn-icon"><i class="ph ph-monitor" aria-hidden="true"></i></span>
               <span class="control-btn-label">Share</span>
             </button>
-
-            <!-- Live Captions (CC) -->
-            <button class="control-btn" id="btn-toggle-captions" title="Live Closed Captions & Subtitles">
-              <span class="control-btn-icon" style="color:#a5b4fc;">
-                <i class="ph ph-subtitles" style="font-size:1.3rem;"></i>
-              </span>
-              <span class="control-btn-label" id="label-captions">CC</span>
+            <button class="control-btn" id="btn-toggle-captions" type="button" title="Toggle live captions" aria-label="Toggle live captions">
+              <span class="control-btn-icon"><i class="ph ph-subtitles" aria-hidden="true"></i></span>
+              <span class="control-btn-label" id="label-captions">Captions</span>
             </button>
-
-            <!-- Emoji Reactions & Raise Hand -->
-            <button class="control-btn" id="btn-toggle-reactions" title="Send Reaction / Raise Hand">
-              <span class="control-btn-icon" style="color:#fbbf24;">
-                <i class="ph ph-smiley" style="font-size:1.3rem;"></i>
-              </span>
-              <span class="control-btn-label" id="label-reaction">React</span>
-            </button>
-
-            <!-- Audio Soundboard -->
-            <button class="control-btn" id="btn-soundboard-toggle" title="Audio Soundboard & Cues">
-              <span class="control-btn-icon" style="color:#f43f5e;">
-                <i class="ph ph-speaker-high" style="font-size:1.3rem;"></i>
-              </span>
-              <span class="control-btn-label">Sound</span>
-            </button>
-
-            <!-- Theater Mode / Cinema View -->
-            <button class="control-btn" id="btn-theater-mode" title="Focus / Theater Cinema View">
-              <span class="control-btn-icon" style="color:#10b981;">
-                <i class="ph ph-corners-out" style="font-size:1.3rem;"></i>
-              </span>
-              <span class="control-btn-label">Focus</span>
-            </button>
-
-            <!-- Chat Drawer Toggle -->
-            <button class="control-btn" id="btn-toggle-chat" title="Chat Messages">
-              <span class="control-btn-icon">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg>
-              </span>
+            <button class="control-btn" id="btn-toggle-chat" type="button" title="Open meeting chat" aria-label="Open meeting chat">
+              <span class="control-btn-icon"><i class="ph ph-chat-circle-dots" aria-hidden="true"></i></span>
               <span class="control-btn-label">Chat</span>
             </button>
-
-            <!-- People Drawer Toggle -->
-            <button class="control-btn" id="btn-toggle-people" title="Participants">
-              <span class="control-btn-icon">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
-              </span>
+            <button class="control-btn" id="btn-toggle-people" type="button" title="View participants" aria-label="View participants">
+              <span class="control-btn-icon"><i class="ph ph-users-three" aria-hidden="true"></i></span>
               <span class="control-btn-label">People</span>
             </button>
 
-            <!-- Screen Annotation Pen Overlay Toggle -->
-            <button class="control-btn" id="btn-screen-annotate" title="Live Pen / Highlighter Annotation Overlay">
-              <span class="control-btn-icon" style="color:#38bdf8;">
-                <i class="ph ph-pencil-simple-line" style="font-size:1.3rem;"></i>
-              </span>
-              <span class="control-btn-label">Annotate</span>
-            </button>
-
-            <!-- Tools Drawer Toggle -->
-            <button class="control-btn" id="btn-toggle-tools" title="Interactive Tools Suite">
-              <span class="control-btn-icon" style="color:#a5b4fc;">
-                <i class="ph ph-paint-brush-broad" style="font-size:1.3rem;"></i>
-              </span>
-              <span class="control-btn-label">Tools</span>
-            </button>
-
-            <!-- Host Controls Drawer Toggle (Host only) -->
-            ${isMentor ? `
-            <button class="control-btn" id="btn-toggle-controls" title="Host Controls">
-              <span class="control-btn-icon" style="color:#fbbf24;">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>
-              </span>
-              <span class="control-btn-label">Controls</span>
-            </button>` : ''}
-
-            <!-- Record Button (Mentor only) -->
-            ${isMentor ? `
-            <button class="control-btn" id="btn-record" title="Record Meeting">
-              <span class="control-btn-icon" style="color:var(--meet-crimson);">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><circle cx="12" cy="12" r="8"/></svg>
-              </span>
-              <span class="control-btn-label" id="label-record">Record</span>
-            </button>` : ''}
+            <details class="meeting-more-controls">
+              <summary class="control-btn" aria-label="More meeting options" title="More meeting options">
+                <span class="control-btn-icon"><i class="ph ph-dots-three" aria-hidden="true"></i></span>
+                <span class="control-btn-label">More</span>
+              </summary>
+              <div class="meeting-more-controls-menu" aria-label="More meeting options">
+                <button class="more-control-item" id="btn-video-fx-toggle" type="button"><i class="ph ph-magic-wand" aria-hidden="true"></i> Camera effects</button>
+                <button class="more-control-item" id="btn-toggle-reactions" type="button"><i class="ph ph-smiley" aria-hidden="true"></i> Reactions</button>
+                <button class="more-control-item" id="btn-soundboard-toggle" type="button"><i class="ph ph-speaker-high" aria-hidden="true"></i> Sound effects</button>
+                <button class="more-control-item" id="btn-theater-mode" type="button"><i class="ph ph-corners-out" aria-hidden="true"></i> Focus view</button>
+                <button class="more-control-item" id="btn-screen-annotate" type="button"><i class="ph ph-pencil-simple-line" aria-hidden="true"></i> Annotate screen</button>
+                <button class="more-control-item" id="btn-toggle-tools" type="button"><i class="ph ph-paint-brush-broad" aria-hidden="true"></i> Collaboration tools</button>
+                ${isMentor ? `
+                <button class="more-control-item" id="btn-toggle-controls" type="button"><i class="ph ph-shield-check" aria-hidden="true"></i> Host controls</button>
+                <button class="more-control-item" id="btn-record" type="button"><i class="ph ph-record" aria-hidden="true"></i> <span id="label-record">Record meeting</span></button>` : ''}
+              </div>
+            </details>
 
             <!-- End / Leave Call -->
-            <button class="control-btn end-call" id="btn-end" title="Leave Meeting" aria-label="${isMentor ? 'End meeting' : 'Leave meeting'}" data-voice-name="${isMentor ? 'End meeting' : 'Leave meeting'}" data-voice-confirm="false">
-              <span class="control-btn-icon">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.52-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
-              </span>
+            <button class="control-btn end-call" id="btn-end" type="button" title="${isMentor ? 'End meeting' : 'Leave meeting'}" aria-label="${isMentor ? 'End meeting' : 'Leave meeting'}" data-voice-name="${isMentor ? 'End meeting' : 'Leave meeting'}" data-voice-confirm="false">
+              <span class="control-btn-icon"><i class="ph ph-phone-disconnect" aria-hidden="true"></i></span>
               <span class="control-btn-label">${isMentor ? 'End' : 'Leave'}</span>
             </button>
           </footer>
@@ -2648,8 +2561,15 @@ export async function render(container) {
     sidePanel.classList.add('hidden');
   });
 
-  document.querySelectorAll('.side-panel-tab').forEach(button => {
+  document.querySelectorAll('.side-panel-tab[data-panel]').forEach(button => {
     button.addEventListener('click', () => openPanelTab(button.dataset.panel));
+  });
+
+  document.querySelectorAll('.meeting-side-more-menu [data-panel]').forEach(button => {
+    button.addEventListener('click', () => button.closest('.meeting-side-more')?.removeAttribute('open'));
+  });
+  document.querySelectorAll('.meeting-more-controls-menu .more-control-item').forEach(button => {
+    button.addEventListener('click', () => button.closest('.meeting-more-controls')?.removeAttribute('open'));
   });
 
   const agendaCheckboxes = document.querySelectorAll('.agenda-chk');

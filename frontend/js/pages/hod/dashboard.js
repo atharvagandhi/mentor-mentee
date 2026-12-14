@@ -335,7 +335,7 @@ const highRiskList = (students || [])
     content.innerHTML = `
       <div class="dashboard-container">
         <!-- Quick Actions Bar -->
-        <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;">
+        <div class="dashboard-quick-actions" style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;" aria-label="Department shortcuts">
           <a href="#/hod/reports" class="btn btn-sm btn-primary" style="display:flex; align-items:center; gap:6px; border-radius:20px; font-weight:600;">
             <i class="ph ph-chart-bar" style="font-size:1.1rem;"></i> Mentor Reports
           </a>

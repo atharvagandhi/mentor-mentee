@@ -179,7 +179,7 @@ export async function render(container) {
         </div>
 
         <!-- Quick Actions Bar -->
-        <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;">
+        <div class="dashboard-quick-actions" style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;" aria-label="Student shortcuts">
           <a href="#/student/meetings" class="btn btn-sm btn-primary" style="display:flex; align-items:center; gap:6px; border-radius:20px; font-weight:600;">
             <i class="ph ph-calendar-plus" style="font-size:1.1rem;"></i> ${t('dash.schedule_meeting_btn', 'Request Meeting')}
           </a>

@@ -9,61 +9,71 @@ import { t, renderLanguageSelector } from '../i18n.js';
 
 export async function render(container) {
   container.innerHTML = `
-    <div class="min-h-screen flex items-center justify-center relative overflow-hidden" style="background: var(--bg-primary); min-height: 100vh; min-height: 100dvh; padding: 24px 16px;">
-      <!-- Decorative background elements -->
-      <div class="absolute" style="top: -10%; left: -5%; width: 40vw; height: 40vw; background: var(--accent); opacity: 0.05; filter: blur(100px); border-radius: 50%;"></div>
-      <div class="absolute" style="bottom: -10%; right: -5%; width: 30vw; height: 30vw; background: var(--info); opacity: 0.05; filter: blur(100px); border-radius: 50%;"></div>
-      
-      <div class="card card-glass animate-scale-in" style="width: 100%; max-width: 420px; padding: clamp(20px, 5vw, 36px); z-index: 10; position: relative;">
-        
-        <!-- Top bar with language selector and home link -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-          <a href="#/landing" style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; text-decoration: none;">
-            <i class="ph ph-arrow-left"></i> ${t('common.back', 'Back')}
-          </a>
+    <main class="auth-page">
+      <div class="auth-orb auth-orb-one" aria-hidden="true"></div>
+      <div class="auth-orb auth-orb-two" aria-hidden="true"></div>
+      <header class="auth-topbar">
+        <a class="auth-brand" href="#/landing" aria-label="Lumina home">
+          <img src="/assets/images/mit_adt_logo.png" alt="MIT-ADT University">
+          <span><strong>Lumina</strong><small>MIT-ADT University</small></span>
+        </a>
+        <div class="auth-topbar-actions">
           ${renderLanguageSelector('auth')}
+          <a class="auth-back-link" href="#/landing"><i class="ph ph-arrow-left" aria-hidden="true"></i>${t('common.back', 'Back to home')}</a>
         </div>
+      </header>
 
-        <div class="text-center mb-8">
-          <img src="/assets/images/mit_adt_logo.png" alt="MIT-ADT University" style="height: 60px; width: auto; max-width: 240px; margin: 0 auto 16px; display: block; object-fit: contain; background: white; padding: 6px 12px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.1);">
-          <h1 class="text-gradient mb-2" style="font-size: 2.2rem; letter-spacing: -1px;">Lumina</h1>
-          <p class="text-secondary">${t('brand.subtagline', 'Empowering Student Success')}</p>
-        </div>
+      <div class="auth-layout">
+        <section class="auth-intro" aria-labelledby="auth-intro-title">
+          <p class="auth-eyebrow">MIT-ADT UNIVERSITY</p>
+          <h1 id="auth-intro-title">Welcome to <span>Lumina.</span></h1>
+          <p>Sign in to access your student mentorship workspace and continue where you left off.</p>
+          <div class="auth-highlights" aria-label="Lumina platform highlights">
+            <div><span class="auth-highlight-icon"><i class="ph ph-chart-line-up" aria-hidden="true"></i></span><span>Academic progress</span></div>
+            <div><span class="auth-highlight-icon"><i class="ph ph-users-three" aria-hidden="true"></i></span><span>Mentorship</span></div>
+            <div><span class="auth-highlight-icon"><i class="ph ph-hand-heart" aria-hidden="true"></i></span><span>Student support</span></div>
+          </div>
+        </section>
 
-        <form id="login-form">
+        <section class="auth-card" aria-labelledby="login-title">
+          <div class="auth-card-heading">
+            <p class="auth-card-kicker">YOUR WORKSPACE</p>
+            <h2 id="login-title">${t('login.sign_in', 'Sign In')}</h2>
+            <p>Enter your university account details to continue.</p>
+          </div>
+          <form id="login-form" class="auth-form">
           <div class="form-group">
-            <label class="form-label">${t('login.email', 'Email Address')}</label>
-            <input type="email" id="email" class="form-input" placeholder="${t('login.email_placeholder', 'student@university.edu')}" required>
+            <label class="form-label" for="email">${t('login.email', 'Email Address')}</label>
+            <input type="email" id="email" class="form-input" placeholder="${t('login.email_placeholder', 'student@university.edu')}" autocomplete="username" inputmode="email" required>
           </div>
           
           <div class="form-group mb-2">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <label class="form-label" style="margin:0;">${t('login.password', 'Password')}</label>
-              <button type="button" id="btn-forgot-password" class="text-sm" style="background:none;border:none;color:var(--accent);cursor:pointer;font-weight:500;padding:0;">${t('login.forgot_password', 'Forgot Password?')}</button>
+            <div class="auth-password-heading">
+              <label class="form-label" for="password">${t('login.password', 'Password')}</label>
+              <button type="button" id="btn-forgot-password" class="auth-forgot-link">${t('login.forgot_password', 'Forgot Password?')}</button>
             </div>
-            <input type="password" id="password" class="form-input" placeholder="${t('login.password_placeholder', '••••••••')}" required>
+            <input type="password" id="password" class="form-input" placeholder="${t('login.password_placeholder', '••••••••')}" autocomplete="current-password" required>
           </div>
 
-
-
-          <button type="submit" class="btn btn-primary w-full btn-lg mt-6" id="login-btn">
+          <button type="submit" class="btn btn-primary w-full btn-lg auth-submit" id="login-btn">
             ${t('login.sign_in', 'Sign In')}
           </button>
         </form>
 
-        <div class="text-center mt-6 flex flex-col gap-2">
-          <p class="text-secondary text-sm">
+        <div class="auth-register-prompt">
+          <p>
             ${t('login.no_account', "Don't have an account?")} 
-            <a href="#/register" style="color:var(--accent);font-weight:600;text-decoration:none;">${t('login.create_account', 'Create Account')}</a>
+            <a href="#/register">${t('login.create_account', 'Create Account')}</a>
           </p>
         </div>
+        </section>
       </div>
 
       <!-- Forgot Password Modal -->
       <div id="forgot-password-modal" class="modal-backdrop" style="display:none;z-index:9999;">
-        <div class="modal" style="max-width:400px;padding:28px;">
+        <div class="modal auth-reset-modal" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
           <div class="modal-header" style="margin-bottom:16px;">
-            <h3>${t('login.reset_title', 'Reset Password')}</h3>
+            <h3 id="reset-modal-title">${t('login.reset_title', 'Reset Password')}</h3>
             <button class="btn btn-ghost btn-sm" id="close-forgot-modal">✕</button>
           </div>
           <p style="font-size:0.875rem;color:var(--text-secondary);margin-bottom:20px;line-height:1.5;">
@@ -81,7 +91,7 @@ export async function render(container) {
           </form>
         </div>
       </div>
-    </div>
+    </main>
   `;
 
   const form = document.getElementById('login-form');

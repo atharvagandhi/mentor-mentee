@@ -111,6 +111,12 @@ export async function render(container) {
     const content = document.getElementById('admin-content');
     content.innerHTML = `
       <div class="dashboard-container">
+        <nav class="dashboard-quick-actions" aria-label="Administrator shortcuts">
+          <a class="btn btn-sm btn-primary" href="#/admin/users"><i class="ph ph-users" aria-hidden="true"></i> Manage users</a>
+          <a class="btn btn-sm btn-secondary" href="#/admin/allocation"><i class="ph ph-users-three" aria-hidden="true"></i> Mentor allocation</a>
+          <a class="btn btn-sm btn-secondary" href="#/admin/departments"><i class="ph ph-buildings" aria-hidden="true"></i> Departments</a>
+          <a class="btn btn-sm btn-secondary" href="#/admin/settings"><i class="ph ph-gear" aria-hidden="true"></i> Platform settings</a>
+        </nav>
         <!-- Main Key Metrics -->
         <div class="stats-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:20px;">
         ${[
