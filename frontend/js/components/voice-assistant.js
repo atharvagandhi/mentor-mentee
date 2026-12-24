@@ -897,7 +897,7 @@ class VoiceAssistant {
     const navigation = this.matchNavigation(command);
     if (navigation) {
       if (navigation.action === 'profile-modal') {
-        const { openProfileModal } = await import('/js/components/profile-modal.js');
+        const { openProfileModal } = await import('/js/components/profile-modal.js?v=2');
         openProfileModal();
       } else {
         window.location.hash = navigation.path;

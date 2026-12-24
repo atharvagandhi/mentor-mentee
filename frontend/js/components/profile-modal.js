@@ -53,7 +53,7 @@ export async function openProfileModal() {
               </p>
             </div>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" id="close-profile-modal-btn" aria-label="Close profile" title="Close profile (Esc)" style="font-size:1.3rem;line-height:1;padding:6px 10px;cursor:pointer;flex-shrink:0;">✕</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="close-profile-modal-btn" aria-label="Close profile" title="Close profile (Esc)" style="position:relative;z-index:3;pointer-events:auto;min-width:40px;min-height:40px;font-size:1.3rem;line-height:1;padding:6px 10px;cursor:pointer;flex-shrink:0;">✕</button>
         </div>
 
         <!-- Form Content -->
@@ -155,8 +155,15 @@ export async function openProfileModal() {
     }
   };
   document.addEventListener('keydown', onModalKeydown);
-  document.getElementById('close-profile-modal-btn')?.addEventListener('click', closeModal);
-  document.getElementById('cancel-profile-modal-btn')?.addEventListener('click', closeModal);
+  // Capture close actions at the modal root so nested button styling or other
+  // delegated click handlers cannot swallow them.
+  modal?.addEventListener('click', (event) => {
+    const closeButton = event.target.closest?.('#close-profile-modal-btn, #cancel-profile-modal-btn');
+    if (!closeButton) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeModal();
+  }, true);
   modal?.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });

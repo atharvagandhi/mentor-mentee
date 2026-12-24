@@ -345,7 +345,7 @@ document.addEventListener('click', (e) => {
             if (role === 'STUDENT') {
                 navigateTo('/student/profile');
             } else {
-                import('./components/profile-modal.js')
+                import('./components/profile-modal.js?v=2')
                     .then(m => m.openProfileModal())
                     .catch(err => console.error('Error opening profile modal:', err));
             }
