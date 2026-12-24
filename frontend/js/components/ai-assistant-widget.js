@@ -90,7 +90,10 @@ class AIAssistantWidget {
     this.setupEventListeners();
     this.initialized = true;
     this.contextStudentId = this.resolveContextStudentId();
-    this.refreshServiceStatus();
+    // Provider availability is reported by /api/ai/chat when a request is made.
+    // Avoid a startup-only status request: older deployed backends may not expose
+    // that optional endpoint, which otherwise creates a noisy 404 on every page.
+    this.updateServiceStatus('AI ready', 'ready');
     if (this.contextStudentId) this.refreshAttendanceContext(this.contextStudentId);
   }
 
