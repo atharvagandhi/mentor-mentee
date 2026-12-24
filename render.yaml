@@ -5,6 +5,8 @@ services:
     rootDir: backend
     buildCommand: "pip install -r requirements.txt"
     startCommand: "gunicorn app.main:app -w 1 --timeout 120 -k uvicorn.workers.UvicornWorker"
+    healthCheckPath: /health
+    autoDeploy: true
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.0
