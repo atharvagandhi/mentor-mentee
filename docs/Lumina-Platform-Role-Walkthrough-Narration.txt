@@ -1,0 +1,39 @@
+[Opening]
+Welcome to Lumina, a workspace for mentoring and academic support.
+
+[Admin]
+From the landing page, administrators enter a central workspace for day-to-day oversight. Dashboard metrics show students, mentors, departments, and allocation status. Quick actions lead into marks and attendance. Admins can enter or import marks and review attendance by class and date. Booklet compliance brings completion status into one view. User and department tools organize accounts and academic structure. Mentor allocation connects students with faculty support. Security logs and report tools support review and follow-up.
+
+[Student dashboard and meetings]
+From the student view, the dashboard brings upcoming meetings, academic progress, and action items into one place. I can open messages, review my mentor details, and keep track of tasks assigned to me. When I need guidance, I go to meetings and request a session. I can choose a topic, suggest a date and time, and include context so my mentor knows what I want to discuss. Before submitting, I can review the request details. The selected topic and preferred time help my mentor prepare, and a short note can give the meeting a useful starting point. This makes it easier to prepare for a productive conversation and keep the next step clear. The dashboard also gives me a quick place to check what is coming up and return to my mentoring work between sessions.
+
+[Student support]
+The issue form records a category and description for review. Students can submit academic, administrative, or campus concerns, then return to the issue area to follow progress. This creates a clear path from reporting a concern to receiving follow-up support.
+
+[Academic record]
+My academic record brings results and attendance together.
+
+[Mentor dashboard]
+The mentor dashboard groups assigned students, meetings, and follow-up actions. Faculty can open student records from here.
+
+[Mentor booklet]
+Student booklets organize profile and progress details for mentor review.
+
+[Mentor reports]
+Mentor reports summarize progress and meeting activity, helping faculty plan follow-up.
+
+[Mentor issues]
+Open student issues help mentors review concerns and agree on next steps.
+
+[Mentor meetings]
+In the mentor meeting area, sessions can be scheduled and checked by status. The mentor opens a pending session, reviews the request, and prepares to join. The meeting room provides controls for a live conversation. When a session ends, the platform can process a voice recording and make the meeting record available. Mentors can revisit what was discussed, keep action items organized, and use the record to guide future conversations. Students and mentors have a clear path from requesting a meeting, to speaking together, to following up. Meeting activity and recorded notes also support reporting and review.
+
+[HOD]
+For the department lead, the HOD dashboard combines academic health, mentor allocation, and student risk views. Allocation screens show how students are distributed across faculty. Academic management and risk sections help department leads review concerns and follow up with mentors. Department mentor reports bring faculty summaries together, including student counts and progress indicators. This helps the HOD identify where attention may be useful and coordinate support across the department. The HOD can move from a high-level dashboard into allocation, review, and reporting.
+
+[Dean]
+The dean view expands oversight across the institution. Dashboards summarize student distribution and academic health, while institution mentor reports bring department insights together for leadership review and follow-up.
+
+[Closing]
+Lumina brings student support together.
+
