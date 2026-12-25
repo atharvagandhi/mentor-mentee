@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1900" viewBox="0 0 2400 1900">
+<defs>
+ <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1L11 6L1 11Z" fill="#52627a"/></marker>
+ <style>
+ text{font-family:Arial,Helvetica,sans-serif;fill:#19263a}.title{font-size:48px;font-weight:700}.subtitle{font-size:21px;fill:#586a82}.section{font-size:25px;font-weight:700}.node{fill:white;stroke:#cad5e2;stroke-width:2}.start{fill:#e8f0fe;stroke:#9bb7e2;stroke-width:2}.end{fill:#e5f5ef;stroke:#91cdb8;stroke-width:2}.decision{fill:#fff4df;stroke:#e2be7e;stroke-width:2}.t{font-size:19px;font-weight:700}.b{font-size:16px}.small{font-size:14px;fill:#596b81}.white{fill:white}.line{stroke:#52627a;stroke-width:2.6;fill:none;marker-end:url(#arrow)}.lightline{stroke:#8c9bb0;stroke-width:2;fill:none;marker-end:url(#arrow)}
+ </style>
+</defs>
+<rect width="2400" height="1900" fill="#f3f6fa"/>
+<text x="70" y="75" class="title">LUMINA — USER FLOW CHART</text>
+<text x="72" y="112" class="subtitle">What each person does in the platform, from sign-in through their daily work</text>
+<!-- common entry -->
+<rect x="60" y="140" width="2280" height="220" rx="20" fill="#eaf0f8" stroke="#ced8e5" stroke-width="2"/>
+<text x="85" y="178" class="section">START HERE • SHARED SIGN-IN FLOW</text>
+<rect x="100" y="205" width="300" height="100" rx="16" class="start"/><text x="250" y="245" text-anchor="middle" class="t">Open Lumina</text><text x="250" y="276" text-anchor="middle" class="b">Web or Android app</text>
+<rect x="490" y="205" width="350" height="100" rx="16" class="node"/><text x="665" y="245" text-anchor="middle" class="t">Sign in / create account</text><text x="665" y="276" text-anchor="middle" class="b">Firebase account credentials</text>
+<polygon points="1080,195 1270,255 1080,315 890,255" class="decision"/><text x="1080" y="250" text-anchor="middle" class="t">Account approved?</text><text x="1080" y="278" text-anchor="middle" class="b">Identity verified</text>
+<rect x="1320" y="205" width="360" height="100" rx="16" class="node"/><text x="1500" y="245" text-anchor="middle" class="t">Secure session starts</text><text x="1500" y="276" text-anchor="middle" class="b">Role and access scope checked</text>
+<rect x="1770" y="205" width="480" height="100" rx="16" class="end"/><text x="2010" y="245" text-anchor="middle" class="t">Open role dashboard</text><text x="2010" y="276" text-anchor="middle" class="b">Student • Mentor • Section • HOD • Dean • Admin</text>
+<path d="M403 255H482M843 255H882M1273 255H1312M1683 255H1762" class="line"/>
+<text x="1080" y="340" text-anchor="middle" class="small">No → ask institution administrator to provision or approve the account</text>
+<!-- user lanes -->
+<text x="70" y="410" class="section">ROLE-SPECIFIC USER JOURNEYS</text>
+<!-- student -->
+<rect x="60" y="435" width="2280" height="250" rx="20" fill="#fff" stroke="#d9e1eb" stroke-width="2"/>
+<rect x="60" y="435" width="210" height="250" rx="20" fill="#2878bd"/><text x="165" y="490" text-anchor="middle" class="t white">STUDENT</text><text x="165" y="523" text-anchor="middle" class="b white">Mentee journey</text><text x="165" y="580" text-anchor="middle" class="small white">Learn • meet • progress</text>
+<rect x="300" y="485" width="260" height="130" rx="14" class="start"/><text x="430" y="530" text-anchor="middle" class="t">Open dashboard</text><text x="430" y="560" text-anchor="middle" class="b">See mentor, tasks, alerts</text>
+<rect x="635" y="485" width="280" height="130" rx="14" class="node"/><text x="775" y="530" text-anchor="middle" class="t">Complete profile</text><text x="775" y="560" text-anchor="middle" class="b">Fill at least 25% booklet</text>
+<polygon points="1050,475 1190,550 1050,625 910,550" class="decision"/><text x="1050" y="545" text-anchor="middle" class="t">Need support?</text><text x="1050" y="570" text-anchor="middle" class="small">Concern or request</text>
+<rect x="1240" y="460" width="300" height="100" rx="14" class="node"/><text x="1390" y="500" text-anchor="middle" class="t">Request meeting</text><text x="1390" y="530" text-anchor="middle" class="b">Choose topic / time</text>
+<rect x="1240" y="580" width="300" height="75" rx="14" class="node"/><text x="1390" y="612" text-anchor="middle" class="t">Raise an issue</text><text x="1390" y="638" text-anchor="middle" class="small">Track status and updates</text>
+<rect x="1670" y="485" width="280" height="130" rx="14" class="node"/><text x="1810" y="530" text-anchor="middle" class="t">Attend / follow up</text><text x="1810" y="560" text-anchor="middle" class="b">Meeting, tasks, academics</text>
+<rect x="2050" y="485" width="250" height="130" rx="14" class="end"/><text x="2175" y="530" text-anchor="middle" class="t">Review progress</text><text x="2175" y="560" text-anchor="middle" class="b">Return to dashboard</text>
+<path d="M562 550H627M917 550H900M1192 525H1232M1192 580H1232M1543 510C1600 510 1600 535 1662 535M1543 615C1600 615 1600 570 1662 570M1953 550H2042" class="line"/>
+<path d="M2175 620V660H430V625" class="lightline"/><text x="1280" y="678" text-anchor="middle" class="small">No support request → keep updating records and return to the dashboard</text>
+<!-- mentor -->
+<rect x="60" y="710" width="2280" height="250" rx="20" fill="#fff" stroke="#d9e1eb" stroke-width="2"/>
+<rect x="60" y="710" width="210" height="250" rx="20" fill="#16836d"/><text x="165" y="765" text-anchor="middle" class="t white">MENTOR</text><text x="165" y="798" text-anchor="middle" class="b white">Faculty journey</text><text x="165" y="855" text-anchor="middle" class="small white">Guide • review • resolve</text>
+<rect x="300" y="760" width="260" height="130" rx="14" class="start"/><text x="430" y="805" text-anchor="middle" class="t">Review mentee list</text><text x="430" y="835" text-anchor="middle" class="b">Check alerts and records</text>
+<polygon points="720,750 860,825 720,900 580,825" class="decision"/><text x="720" y="820" text-anchor="middle" class="t">Student needs help?</text><text x="720" y="845" text-anchor="middle" class="small">Risk signal / request</text>
+<rect x="920" y="735" width="300" height="100" rx="14" class="node"/><text x="1070" y="775" text-anchor="middle" class="t">Schedule / approve</text><text x="1070" y="805" text-anchor="middle" class="b">Set time and agenda</text>
+<rect x="920" y="850" width="300" height="75" rx="14" class="node"/><text x="1070" y="882" text-anchor="middle" class="t">Review issue</text><text x="1070" y="908" text-anchor="middle" class="small">Resolve or escalate</text>
+<rect x="1320" y="760" width="300" height="130" rx="14" class="node"/><text x="1470" y="805" text-anchor="middle" class="t">Host meeting</text><text x="1470" y="835" text-anchor="middle" class="b">Admit student • video call</text>
+<rect x="1720" y="760" width="270" height="130" rx="14" class="node"/><text x="1855" y="805" text-anchor="middle" class="t">Record outcomes</text><text x="1855" y="835" text-anchor="middle" class="b">Notes • action items • report</text>
+<rect x="2070" y="760" width="230" height="130" rx="14" class="end"/><text x="2185" y="805" text-anchor="middle" class="t">Follow up</text><text x="2185" y="835" text-anchor="middle" class="b">Check student progress</text>
+<path d="M562 825H572M862 800H912M862 850H912M1223 785C1270 785 1270 810 1312 810M1623 825H1712M1993 825H2062" class="line"/><path d="M1470 892V925H430V900" class="lightline"/><text x="1650" y="948" text-anchor="middle" class="small">No immediate support need → monitor students and repeat review</text>
+<!-- institutional -->
+<rect x="60" y="985" width="2280" height="340" rx="20" fill="#fff" stroke="#d9e1eb" stroke-width="2"/>
+<text x="90" y="1025" class="section">INSTITUTIONAL STAFF JOURNEYS</text>
+<rect x="90" y="1050" width="350" height="230" rx="16" fill="#fff9ed" stroke="#ead2aa" stroke-width="2"/><rect x="90" y="1050" width="350" height="44" rx="16" fill="#a76b17"/><text x="112" y="1080" class="t white">SECTION HEAD</text><text x="115" y="1130" class="b">1. Open section dashboard</text><text x="115" y="1165" class="b">2. Review routed issue / intake</text><text x="115" y="1200" class="b">3. Resolve and update student</text><text x="115" y="1235" class="b">4. If unresolved, send to HOD</text>
+<rect x="475" y="1050" width="350" height="230" rx="16" fill="#f5f1fc" stroke="#d3c9ed" stroke-width="2"/><rect x="475" y="1050" width="350" height="44" rx="16" fill="#7559ae"/><text x="497" y="1080" class="t white">HOD</text><text x="500" y="1130" class="b">1. Review department dashboard</text><text x="500" y="1165" class="b">2. Import staff / student records</text><text x="500" y="1200" class="b">3. Monitor risk and allocation</text><text x="500" y="1235" class="b">4. Resolve issue or send to Dean</text>
+<rect x="860" y="1050" width="350" height="230" rx="16" fill="#eff3f8" stroke="#cad5e2" stroke-width="2"/><rect x="860" y="1050" width="350" height="44" rx="16" fill="#4c6689"/><text x="882" y="1080" class="t white">DEAN</text><text x="885" y="1130" class="b">1. Open institution overview</text><text x="885" y="1165" class="b">2. Review analytics and reports</text><text x="885" y="1200" class="b">3. Inspect escalated issues</text><text x="885" y="1235" class="b">4. Resolve / direct next action</text>
+<rect x="1245" y="1050" width="500" height="230" rx="16" fill="#eef3f8" stroke="#cad5e2" stroke-width="2"/><rect x="1245" y="1050" width="500" height="44" rx="16" fill="#263b55"/><text x="1267" y="1080" class="t white">ADMIN • SYSTEM OPERATIONS</text><text x="1270" y="1130" class="b">1. Provision users, departments and sections</text><text x="1270" y="1165" class="b">2. Import students / faculty; allocate mentors</text><text x="1270" y="1200" class="b">3. Publish marks; record attendance</text><text x="1270" y="1235" class="b">4. Manage settings, security and compliance</text>
+<rect x="1780" y="1050" width="520" height="230" rx="16" fill="#eaf7f3" stroke="#b6dfd2" stroke-width="2"/><text x="1805" y="1090" class="t">COMMON STAFF OUTCOME</text><text x="1805" y="1140" class="b">Student receives status / notification</text><text x="1805" y="1175" class="b">Next responsible role sees the handoff</text><text x="1805" y="1210" class="b">Records remain available for follow-up</text><text x="1805" y="1245" class="small">Permission scope follows role and department</text>
+<!-- issue escalation -->
+<rect x="60" y="1350" width="1110" height="450" rx="20" fill="#fff" stroke="#d9e1eb" stroke-width="2"/><text x="90" y="1395" class="section">ISSUE ESCALATION • USER HANDOFFS</text>
+<rect x="100" y="1430" width="180" height="90" rx="14" class="start"/><text x="190" y="1468" text-anchor="middle" class="t">Student</text><text x="190" y="1496" text-anchor="middle" class="small">submits issue</text>
+<rect x="320" y="1430" width="180" height="90" rx="14" class="node"/><text x="410" y="1468" text-anchor="middle" class="t">Mentor</text><text x="410" y="1496" text-anchor="middle" class="small">triage / decide</text>
+<rect x="540" y="1430" width="180" height="90" rx="14" class="node"/><text x="630" y="1468" text-anchor="middle" class="t">Section Head</text><text x="630" y="1496" text-anchor="middle" class="small">review / decide</text>
+<rect x="760" y="1430" width="150" height="90" rx="14" class="node"/><text x="835" y="1468" text-anchor="middle" class="t">HOD</text><text x="835" y="1496" text-anchor="middle" class="small">department</text>
+<rect x="950" y="1430" width="170" height="90" rx="14" class="node"/><text x="1035" y="1468" text-anchor="middle" class="t">Dean</text><text x="1035" y="1496" text-anchor="middle" class="small">institution</text>
+<path d="M282 1475H312M502 1475H532M722 1475H752M912 1475H942" class="line"/>
+<text x="600" y="1560" text-anchor="middle" class="b">At each step: resolve → notify student; or escalate → next role</text>
+<path d="M1035 1523V1600H190V1523" class="lightline"/><text x="615" y="1593" text-anchor="middle" class="small">Student can return to issue view and follow status / response</text>
+<rect x="100" y="1630" width="1020" height="100" rx="14" class="end"/><text x="610" y="1670" text-anchor="middle" class="t">Issue resolved and closed</text><text x="610" y="1703" text-anchor="middle" class="b">Escalation history and updates remain visible for follow-up</text>
+<!-- meeting flow -->
+<rect x="1200" y="1350" width="1140" height="450" rx="20" fill="#fff" stroke="#d9e1eb" stroke-width="2"/><text x="1230" y="1395" class="section">MEETING • STUDENT + MENTOR JOURNEY</text>
+<rect x="1240" y="1430" width="220" height="105" rx="14" class="start"/><text x="1350" y="1472" text-anchor="middle" class="t">Request meeting</text><text x="1350" y="1502" text-anchor="middle" class="small">Student or support trigger</text>
+<rect x="1525" y="1430" width="220" height="105" rx="14" class="node"/><text x="1635" y="1472" text-anchor="middle" class="t">Mentor schedules</text><text x="1635" y="1502" text-anchor="middle" class="small">Time + agenda</text>
+<rect x="1810" y="1430" width="220" height="105" rx="14" class="decision"/><text x="1920" y="1472" text-anchor="middle" class="t">Student joins</text><text x="1920" y="1502" text-anchor="middle" class="small">Waits for admission</text>
+<rect x="2095" y="1430" width="200" height="105" rx="14" class="node"/><text x="2195" y="1472" text-anchor="middle" class="t">Mentor admits</text><text x="2195" y="1502" text-anchor="middle" class="small">or denies entry</text>
+<path d="M1462 1482H1517M1747 1482H1802M2032 1482H2087" class="line"/>
+<rect x="1390" y="1600" width="300" height="105" rx="14" class="node"/><text x="1540" y="1642" text-anchor="middle" class="t">Video / screen meeting</text><text x="1540" y="1672" text-anchor="middle" class="small">Peer-to-peer WebRTC</text>
+<rect x="1800" y="1600" width="360" height="105" rx="14" class="end"/><text x="1980" y="1642" text-anchor="middle" class="t">Save notes and next steps</text><text x="1980" y="1672" text-anchor="middle" class="small">Tasks • report • optional recording</text>
+<path d="M2195 1538V1570H1540V1592M1692 1652H1792" class="line"/>
+<text x="70" y="1850" class="small">Lumina user journeys • Editable vector image: Lumina-User-Flowchart.svg</text>
+</svg>
