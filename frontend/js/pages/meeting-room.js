@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
 import { createSignaling } from '/js/webrtc/signaling.js?v=2';
-import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=7';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=8';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';
@@ -1180,6 +1180,7 @@ export async function render(container) {
     let connectionFailureNotified = false;
 
     const restartIceOnce = () => {
+      // The peer module assigns one endpoint as the restart initiator.
       if (restartAttempts >= 1) {
         if (!connectionFailureNotified) {
           connectionFailureNotified = true;
@@ -1187,8 +1188,8 @@ export async function render(container) {
         }
         return;
       }
+      if (peer.restartIce && !peer.restartIce()) return;
       restartAttempts += 1;
-      if (peer.pc.restartIce) peer.pc.restartIce();
     };
 
     peer.onTrack(stream => {

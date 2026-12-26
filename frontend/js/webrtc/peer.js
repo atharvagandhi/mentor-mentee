@@ -178,7 +178,20 @@ export function createPeerConnection(signaling, localStream, remoteId) {
 
                 isSettingRemoteAnswerPending = description.type === 'answer';
                 try {
-                    await pc.setRemoteDescription(new RTCSessionDescription(description));
+                    try {
+                        await pc.setRemoteDescription(new RTCSessionDescription(description));
+                    } catch (error) {
+                        if (description.type === 'answer'
+                            && error?.name === 'InvalidAccessError'
+                            && pc.signalingState === 'have-local-offer') {
+                            await pc.setLocalDescription({ type: 'rollback' });
+                            processedDescriptions.add(descriptionKey);
+                            console.warn(`[WebRTC] Rolled back an incompatible answer from peer ${remoteId}; retrying negotiation.`);
+                            setTimeout(() => createOffer(), 0);
+                            return;
+                        }
+                        throw error;
+                    }
                     processedDescriptions.add(descriptionKey);
                     if (processedDescriptions.size > 12) {
                         processedDescriptions.delete(processedDescriptions.values().next().value);
@@ -216,10 +229,21 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         return Promise.resolve();
     }
 
+    function restartIce() {
+        // A single deterministic peer starts ICE restarts. If both endpoints
+        // restart together, crossed offers can produce incompatible DTLS roles.
+        if (polite || !pc.restartIce || pc.signalingState !== 'stable' || pc.connectionState === 'closed') {
+            return false;
+        }
+        pc.restartIce();
+        return true;
+    }
+
     return {
         pc,
         createOffer,
         handleSignal,
+        restartIce,
         addOrReplaceTrack,
         replaceVideoTrack,
         onTrack(callback) { onTrackCallback = callback; },
