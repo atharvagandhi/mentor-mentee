@@ -4667,7 +4667,9 @@ ${actionSummary}
         showToast('🎙️ Transcribing meeting audio recording...', 'info');
         const deepTranscript = await AIService.transcribeAudioBlob(audioBlob);
         if (deepTranscript) {
-          combinedTranscript = deepTranscript + (combinedTranscript ? '\n\n' + combinedTranscript : '');
+          // Prefer the complete recording transcription. Appending live captions
+          // duplicates speech and can overweight the opening portion of the call.
+          combinedTranscript = deepTranscript;
         }
       } catch (audioErr) {
         console.warn('Audio transcription notice:', audioErr.message);
@@ -4735,14 +4737,23 @@ ${actionSummary}
     const finalTasks = insights.tasks || [];
 
     // Extract key salient quotes for extractedSentences instead of whole transcript dump
-    const cleanExtractedSentences = combinedTranscript
+    const transcriptLines = combinedTranscript
       ? combinedTranscript.split('\n')
-          .map(l => l.replace(/^\[\d{2}:\d{2}\]\s*(?:\[?[A-Za-z\s]+\]?:)?\s*/, '').trim())
-          .filter(l => l.length > 12 && !/^(hello|hi|yes|no|ok|thank|sir|bye)/i.test(l))
-          .slice(0, 4)
-          .map(l => `• "${cleanMeetingText(l)}"`)
-          .join('\n')
-      : '';
+          .map(line => line
+            .replace(/^\[\d{2}:\d{2}(?::\d{2})?\]\s*/, '')
+            .replace(/^(?:\[[^\]]+\]|[^:\n]{1,80}):\s*/, '')
+            .trim())
+          .filter(line => line.length > 12
+            && !/^\[… transcript sampled across the full meeting …\]$/.test(line)
+            && !/^(?:hello|hi|hey|yes|no|ok(?:ay)?|thank(?:s| you)?|sir|bye)\b/i.test(line))
+      : [];
+    const representativeTranscriptLines = transcriptLines.length <= 8
+      ? transcriptLines
+      : Array.from({ length: 8 }, (_, index) => transcriptLines[Math.round(index * (transcriptLines.length - 1) / 7)])
+        .filter((line, index, lines) => index === 0 || line !== lines[index - 1]);
+    const cleanExtractedSentences = representativeTranscriptLines
+      .map(line => `• "${cleanMeetingText(line)}"`)
+      .join('\n');
 
     const studentRows = [...document.querySelectorAll('.rpt-student-row')].map(row => ({
       name: row.querySelector('.rpt-sname')?.value.trim(),

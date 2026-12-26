@@ -627,11 +627,18 @@ ${notes || '(No manual notes)'}
     // Extract genuine student problems from text
     const cleanLines = allText.split('\n')
       .map(l => l.replace(/^\[\d{2}:\d{2}\]\s*(?:\[?[A-Za-z\s]+\]?:)?\s*/, '').trim())
-      .filter(l => l && l.length > 5 && !/^(hello|hi|yes|no|ok|thank|sir|bye)$/i.test(l));
+      .filter(l => l && l.length > 5
+        && !/^\[… transcript sampled across the full meeting …\]$/.test(l)
+        && !/^(?:hello|hi|hey|yes|no|ok(?:ay)?|thank(?:s| you)?|sir|bye)[.!?,\s]*$/i.test(l));
+
+    const representativeLines = cleanLines.length <= 10
+      ? cleanLines
+      : Array.from({ length: 10 }, (_, index) => cleanLines[Math.round(index * (cleanLines.length - 1) / 9)])
+        .filter((line, index, lines) => index === 0 || line !== lines[index - 1]);
 
     let issuesList = [];
-    if (cleanLines.length > 0) {
-      issuesList = cleanLines.slice(0, Math.min(5, cleanLines.length)).map(l => `• ${l}`);
+    if (representativeLines.length > 0) {
+      issuesList = representativeLines.map(l => `• ${l}`);
     } else {
       issuesList = ['• No discussion details were recorded.'];
     }
