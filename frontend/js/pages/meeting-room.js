@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
 import { createSignaling } from '/js/webrtc/signaling.js?v=2';
-import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=4';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=5';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';
@@ -1167,6 +1167,22 @@ export async function render(container) {
   function createPeer(id, name, offer) {
     if (peers.has(id)) return peers.get(id);
     const peer = createPeerConnection(signaling, localStream, id);
+    let restartAttempts = 0;
+    let reconnectTimer = null;
+    let connectionFailureNotified = false;
+
+    const restartIceOnce = () => {
+      if (restartAttempts >= 1) {
+        if (!connectionFailureNotified) {
+          connectionFailureNotified = true;
+          showToast('Direct media connection failed on this network. A TURN relay may be required.', 'warning');
+        }
+        return;
+      }
+      restartAttempts += 1;
+      if (peer.pc.restartIce) peer.pc.restartIce();
+    };
+
     peer.onTrack(stream => {
       const isPeerHost = participants.find(p => p.id === id)?.isHost;
       addVideo(id, name || 'Participant', stream, false, isPeerHost);
@@ -1175,11 +1191,21 @@ export async function render(container) {
     peers.set(id, peer);
 
     peer.pc.addEventListener('iceconnectionstatechange', () => {
-      if (peer.pc.iceConnectionState === 'failed' || peer.pc.iceConnectionState === 'disconnected') {
-        if (peer.pc.restartIce) {
-          peer.pc.restartIce();
-          peer.createOffer().catch(handleError);
-        }
+      const state = peer.pc.iceConnectionState;
+      if (state === 'connected' || state === 'completed') {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        restartAttempts = 0;
+        connectionFailureNotified = false;
+      } else if (state === 'failed') {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        restartIceOnce();
+      } else if (state === 'disconnected' && !reconnectTimer) {
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          if (peer.pc.iceConnectionState === 'disconnected') restartIceOnce();
+        }, 5000);
       }
     });
 

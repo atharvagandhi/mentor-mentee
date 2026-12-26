@@ -33,11 +33,12 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     }
 
     pc.onicecandidate = event => {
-        if (event.candidate) {
-            signaling.sendSignal(remoteId, { candidate: event.candidate.toJSON() }).then(sent => {
-                if (!sent) console.error('[WebRTC] ICE candidate could not be sent to the peer. Check meeting signaling permissions and connectivity.');
-            });
-        }
+        const iceSignal = event.candidate
+            ? { candidate: event.candidate.toJSON() }
+            : { candidate: null, endOfCandidates: true };
+        signaling.sendSignal(remoteId, iceSignal).then(sent => {
+            if (!sent) console.error('[WebRTC] ICE update could not be sent to the peer. Check meeting signaling permissions and connectivity.');
+        });
     };
 
     pc.oniceconnectionstatechange = () => {
@@ -89,6 +90,14 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     }
 
     async function addCandidateSafely(candidateData) {
+        if (candidateData === null) {
+            if (pc.remoteDescription?.type) {
+                await pc.addIceCandidate(null);
+            } else {
+                pendingCandidates.push(null);
+            }
+            return;
+        }
         if (!candidateData) return;
         try {
             const candidate = new RTCIceCandidate(candidateData);
@@ -144,8 +153,8 @@ export function createPeerConnection(signaling, localStream, remoteId) {
                     if (!sent) throw new Error('Answer could not be sent to the peer. Check meeting signaling permissions and connectivity.');
                 }
             }
-            if (signal.candidate && !ignoreOffer) {
-                await addCandidateSafely(signal.candidate);
+            if ((signal.candidate || signal.endOfCandidates) && !ignoreOffer) {
+                await addCandidateSafely(signal.endOfCandidates ? null : signal.candidate);
             }
         } catch (e) {
             if (e?.name !== 'InvalidStateError') console.error('[WebRTC] Error handling signal:', e);
