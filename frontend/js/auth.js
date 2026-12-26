@@ -174,22 +174,28 @@ async function requestCurrentProfile() {
 
 export function onAuthChange(callback) {
   authListeners.add(callback);
-  
-  import('./firebase-init.js').then(({ auth }) => {
-    if (auth) {
-      import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js').then(({ onAuthStateChanged }) => {
-        onAuthStateChanged(auth, async (user) => {
-          if (user) {
-            await fetchUserProfile().catch(() => {});
-          }
-          callback(getCurrentUser());
-        });
-      }).catch(() => {});
-    }
-  }).catch(() => {});
+  let unsubscribeFirebase = null;
 
-  fetchUserProfile().finally(() => callback(getCurrentUser()));
-  return () => authListeners.delete(callback);
+  import('./firebase-init.js').then(({ auth }) => {
+    return import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js').then(({ onAuthStateChanged }) => {
+      unsubscribeFirebase = onAuthStateChanged(auth, async user => {
+        if (user) {
+          await fetchUserProfile().catch(() => {});
+        } else {
+          cachedUserProfile = null;
+          try {
+            localStorage.removeItem('lumina_profile');
+          } catch (_) {}
+        }
+        callback(getCurrentUser());
+      });
+    });
+  }).catch(() => callback(getCurrentUser()));
+
+  return () => {
+    authListeners.delete(callback);
+    unsubscribeFirebase?.();
+  };
 }
 
 export function getUserProfile() {
