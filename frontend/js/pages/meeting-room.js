@@ -585,7 +585,12 @@ export async function render(container) {
                   <!-- Meeting Info -->
                   <div class="report-field-group">
                     <label class="report-label">📌 Meeting Topic / Agenda</label>
-                    <input id="rpt-topic" class="report-input" type="text" placeholder="e.g. Academic Progress Review" value="${escapeHtml(meeting.type || '')}">
+                    <input id="rpt-topic" class="report-input" type="text" placeholder="e.g. Academic Progress Review" value="${escapeHtml(meeting.type || meeting.description || '')}">
+                  </div>
+
+                  <div class="report-field-group">
+                    <label class="report-label">🗒️ Meeting Description / Purpose</label>
+                    <textarea id="rpt-description" class="report-textarea" rows="3" placeholder="Describe the purpose and context of this meeting...">${escapeHtml(meeting.description || '')}</textarea>
                   </div>
 
                   <div class="report-field-row">
@@ -603,8 +608,8 @@ export async function render(container) {
                     <label class="report-label">👥 Students Present</label>
                     <div id="rpt-students-list" class="rpt-students-list">
                       <div class="rpt-student-row">
-                        <input class="report-input rpt-sname" type="text" placeholder="Student Name" style="flex:1.4">
-                        <input class="report-input rpt-senroll" type="text" placeholder="Enrollment No." style="flex:1">
+                        <input class="report-input rpt-sname" type="text" placeholder="Student Name" style="flex:1.4" value="${escapeHtml(meeting.studentName || '')}">
+                        <input class="report-input rpt-senroll" type="text" placeholder="Enrollment No." style="flex:1" value="${escapeHtml(meeting.studentEnrollment || meeting.enrollmentNumber || '')}">
                         <button class="btn-rpt-remove" onclick="this.closest('.rpt-student-row').remove()" title="Remove">✕</button>
                       </div>
                     </div>
@@ -2352,6 +2357,23 @@ export async function render(container) {
     triggerAIExtraction();
   });
 
+  function populateReportStudents(attendees) {
+    const validAttendees = attendees.filter(attendee => attendee.name && attendee.name !== 'Participant');
+    const studentsList = document.getElementById('rpt-students-list');
+    if (!studentsList || validAttendees.length === 0) return;
+    studentsList.innerHTML = '';
+    validAttendees.forEach(attendee => {
+      const row = document.createElement('div');
+      row.className = 'rpt-student-row';
+      row.innerHTML = `
+        <input class="report-input rpt-sname" type="text" placeholder="Student Name" style="flex:1.4" value="${escapeHtml(attendee.name)}">
+        <input class="report-input rpt-senroll" type="text" placeholder="Enrollment No." style="flex:1" value="${escapeHtml(attendee.enrollment || '')}">
+        <button class="btn-rpt-remove" onclick="this.closest('.rpt-student-row').remove()" title="Remove">✕</button>
+      `;
+      studentsList.appendChild(row);
+    });
+  }
+
   // AI Auto-Extract to Report handler
   async function triggerAIExtraction() {
     const transcript = fullTranscriptLog.join('\n');
@@ -2363,7 +2385,7 @@ export async function render(container) {
       attendees.unshift({ name: meeting.studentName, enrollment: meeting.studentEnrollment || meeting.enrollmentNumber || '' });
     }
 
-    if (!transcript && !chatMsgs && !notes.trim()) {
+    if (!transcript && !chatMsgs && !notes.trim() && !meeting.description?.trim()) {
       showToast('No transcript, chat, or notes to extract from. Start Live Captions (CC) or type notes first!', 'warning');
       return;
     }
@@ -2376,6 +2398,7 @@ export async function render(container) {
         chatMessages: chatMsgs,
         notes,
         meetingTopic: meeting.type || meeting.description || '',
+        meetingDescription: meeting.description || '',
         studentName: meeting.studentName || '',
         department: meeting.department || '',
         attendees
@@ -2383,6 +2406,7 @@ export async function render(container) {
 
       // Auto-populate report fields
       const topicEl = document.getElementById('rpt-topic');
+      const descriptionEl = document.getElementById('rpt-description');
       const issuesEl = document.getElementById('rpt-issues');
       const actionsEl = document.getElementById('rpt-actions');
       const remarksEl = document.getElementById('rpt-remarks');
@@ -2390,6 +2414,7 @@ export async function render(container) {
       const riskEl = document.getElementById('rpt-risk');
 
       if (topicEl && insights.topic) topicEl.value = insights.topic;
+      if (descriptionEl && insights.description) descriptionEl.value = cleanMeetingText(insights.description);
       if (issuesEl && insights.issuesDiscussed) issuesEl.value = cleanMeetingText(insights.issuesDiscussed);
       if (actionsEl && insights.actionItems) actionsEl.value = cleanMeetingText(insights.actionItems);
       if (remarksEl && insights.remarks) remarksEl.value = cleanMeetingText(insights.remarks);
@@ -2401,24 +2426,7 @@ export async function render(container) {
         notesEl.value += '\n\n--- [AI EXTRACTED TASKS] ---\n' + insights.tasks.map(t => `• ${t}`).join('\n');
       }
 
-      // Auto-populate students if available
-      const validAttendees = attendees.filter(a => a.name && a.name !== 'Participant');
-      if (validAttendees.length > 0) {
-        const studentsList = document.getElementById('rpt-students-list');
-        if (studentsList) {
-          studentsList.innerHTML = '';
-          validAttendees.forEach(a => {
-            const row = document.createElement('div');
-            row.className = 'rpt-student-row';
-            row.innerHTML = `
-              <input class="report-input rpt-sname" type="text" placeholder="Student Name" style="flex:1.4" value="${escapeHtml(a.name)}">
-              <input class="report-input rpt-senroll" type="text" placeholder="Enrollment No." style="flex:1" value="${escapeHtml(a.enrollment || '')}">
-              <button class="btn-rpt-remove" onclick="this.closest('.rpt-student-row').remove()" title="Remove">✕</button>
-            `;
-            studentsList.appendChild(row);
-          });
-        }
-      }
+      populateReportStudents(attendees);
 
       // Open report panel so mentor can review immediately
       if (typeof openPanelTab === 'function') openPanelTab('report');
@@ -2439,6 +2447,14 @@ export async function render(container) {
 
     try {
       const transcript = fullTranscriptLog.join('\n');
+      const chatMessages = [...document.querySelectorAll('#chat-messages .chat-msg')].map(el => el.textContent).join('\n');
+      const attendees = participants.map(participant => ({
+        name: participant.name || participant.displayName || 'Participant',
+        enrollment: participant.enrollment || ''
+      }));
+      if (meeting.studentName && !attendees.some(attendee => attendee.name === meeting.studentName)) {
+        attendees.unshift({ name: meeting.studentName, enrollment: meeting.studentEnrollment || meeting.enrollmentNumber || '' });
+      }
       const notesEl = document.getElementById('meeting-notes');
       const notes = notesEl ? notesEl.value : '';
 
@@ -2447,10 +2463,13 @@ export async function render(container) {
         studentName: meeting.studentName || '',
         studentProfile: {},
         transcript,
+        chatMessages,
         notes
       });
+      populateReportStudents(attendees);
 
       const topicEl = document.getElementById('rpt-topic');
+      const descriptionEl = document.getElementById('rpt-description');
       const issuesEl = document.getElementById('rpt-issues');
       const actionsEl = document.getElementById('rpt-actions');
       const remarksEl = document.getElementById('rpt-remarks');
@@ -2458,6 +2477,7 @@ export async function render(container) {
       const riskEl = document.getElementById('rpt-risk');
 
       if (topicEl && report.topic) topicEl.value = report.topic;
+      if (descriptionEl && report.description) descriptionEl.value = cleanMeetingText(report.description);
       if (issuesEl && report.issuesDiscussed) issuesEl.value = cleanMeetingText(report.issuesDiscussed);
       if (actionsEl && report.actionItems) actionsEl.value = cleanMeetingText(report.actionItems);
       if (remarksEl && report.remarks) remarksEl.value = cleanMeetingText(report.remarks);
@@ -3295,8 +3315,9 @@ export async function render(container) {
     }
   }, 3000);
 
-  document.getElementById('btn-export-audit-csv')?.addEventListener('click', () => {
-    const attendees = Array.isArray(meeting.attendees) ? [...meeting.attendees] : [];
+  document.getElementById('btn-export-audit-csv')?.addEventListener('click', async () => {
+    const attendanceSnapshot = await MeetingService.get(meetingId).catch(() => meeting);
+    const attendees = Array.isArray(attendanceSnapshot?.attendees) ? [...attendanceSnapshot.attendees] : [];
     attendees.sort((a, b) => String(a.joinedAt || '').localeCompare(String(b.joinedAt || '')));
     const rows = [
       ['MIT ADT UNIVERSITY - MEETING ATTENDANCE RECORD'],
@@ -3630,6 +3651,7 @@ ${actionSummary}
 
       const reportData = {
         topic: document.getElementById('rpt-topic')?.value.trim() || meeting.type || 'Mentorship Session',
+        description: document.getElementById('rpt-description')?.value.trim() || meeting.description || '',
         date: document.getElementById('rpt-date')?.value || new Date().toISOString().slice(0, 10),
         time: document.getElementById('rpt-time')?.value || new Date().toTimeString().slice(0, 5),
         students: studentRows,
@@ -3651,6 +3673,7 @@ ${actionSummary}
         hasAiNotes: true,
         notes: {
           ...(meeting.notes || {}),
+          description: reportData.description,
           issuesDiscussed,
           actionTaken: actionItems,
           remarks,
@@ -3660,6 +3683,7 @@ ${actionSummary}
 
       await MeetingService.saveAINotes(meetingId, {
         topic: reportData.topic,
+        description: reportData.description,
         issuesDiscussed,
         actionItems,
         confidentialObservations,
@@ -3684,6 +3708,7 @@ ${actionSummary}
 
     const reportData = {
       topic: document.getElementById('rpt-topic')?.value.trim() || meeting.type || 'Mentorship Session',
+      description: document.getElementById('rpt-description')?.value.trim() || meeting.description || '',
       date: document.getElementById('rpt-date')?.value || new Date().toISOString().slice(0, 10),
       time: document.getElementById('rpt-time')?.value || '',
       students: studentRows,
@@ -4478,6 +4503,7 @@ ${actionSummary}
         chatMessages: chatMsgs,
         notes: manualNotes,
         meetingTopic: meeting.type || meeting.description || 'Academic Mentorship Review',
+        meetingDescription: meeting.description || '',
         studentName: meeting.studentName || '',
         department: meeting.department || '',
         attendees
@@ -4539,9 +4565,12 @@ ${actionSummary}
 
     const reportData = {
       topic: finalTopic, // Extracted Agenda & Topic
+      description: insights.description || meeting.description || '',
       date: new Date().toISOString().slice(0, 10),
       time: new Date().toTimeString().slice(0, 5),
-      students: studentRows.length > 0 ? studentRows : (meeting.studentName ? [{ name: meeting.studentName, enrollment: meeting.studentEnrollment || '' }] : []),
+      students: studentRows.length > 0 ? studentRows : attendees
+        .filter(attendee => attendee.name && attendee.name !== 'Participant')
+        .map(attendee => ({ name: attendee.name, enrollment: attendee.enrollment || '' })),
       issuesDiscussed: finalIssues, // Issues Discussed
       transcript: combinedTranscript,
       extractedSentences: cleanExtractedSentences || finalIssues,
@@ -4566,6 +4595,7 @@ ${actionSummary}
 
     const aiNotes = {
       topic: finalTopic,
+      description: insights.description || meeting.description || '',
       issuesDiscussed: finalIssues,
       transcript: combinedTranscript,
       extractedSentences: combinedTranscript,
@@ -4592,6 +4622,7 @@ ${actionSummary}
         hasAiNotes: true,
         notes: {
           ...(meeting.notes || {}),
+          description: insights.description || meeting.description || '',
           issuesDiscussed: finalIssues,
           actionTaken: finalActions,
           tasks: finalTasks,
@@ -4622,6 +4653,7 @@ ${actionSummary}
 
     // Auto-populate report fields in meeting room report tab
     const topicEl = document.getElementById('rpt-topic');
+    const descriptionEl = document.getElementById('rpt-description');
     const issuesEl = document.getElementById('rpt-issues');
     const actionsEl = document.getElementById('rpt-actions');
     const remarksEl = document.getElementById('rpt-remarks');
@@ -4629,6 +4661,7 @@ ${actionSummary}
     const riskEl = document.getElementById('rpt-risk');
 
     if (topicEl) topicEl.value = finalTopic;
+    if (descriptionEl && insights.description) descriptionEl.value = cleanMeetingText(insights.description);
     if (issuesEl) issuesEl.value = finalIssues;
     if (actionsEl) actionsEl.value = finalActions;
     if (remarksEl) remarksEl.value = finalRemarks;
