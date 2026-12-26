@@ -31,3 +31,11 @@ def account_claims_match(decoded: dict, role: str, approved: bool = True) -> boo
         decoded.get(key) == value
         for key, value in claims_for_account(role, approved).items()
     )
+
+
+def role_claims_match(decoded: dict, role: str) -> bool:
+    """Check legacy signed role claims before migrating an approved account."""
+    return all(
+        decoded.get(key) == value
+        for key, value in claims_for_role(role).items()
+    )

@@ -4,6 +4,8 @@ import { API_BASE_URL } from './config.js';
 
 let cachedUserProfile = null;
 const authListeners = new Set();
+const PLATFORM_CLAIM_VERSION = 2;
+let profileFetchPromise = null;
 
 async function request(path, options = {}) {
   const { skipAuth = false, ...fetchOptions } = options;
@@ -20,7 +22,11 @@ async function request(path, options = {}) {
     headers,
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.detail || body.message || 'Authentication request failed');
+  if (!response.ok) {
+    const error = new Error(body.detail || body.message || 'Authentication request failed');
+    error.status = response.status;
+    throw error;
+  }
   return body;
 }
 
@@ -86,14 +92,80 @@ export function getCurrentUser() {
   return null;
 }
 
-export async function getIdToken() {
+export async function getIdToken(forceRefresh = false) {
   try {
     const { auth } = await import('./firebase-init.js');
     if (auth && auth.currentUser) {
-      return await auth.currentUser.getIdToken();
+      return await auth.currentUser.getIdToken(forceRefresh);
     }
   } catch (_) {}
   return null;
+}
+
+function readTokenClaims(token) {
+  try {
+    const payload = String(token || '').split('.')[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (_) {
+    return null;
+  }
+}
+
+async function applyMigratedClaims(token) {
+  const migration = await request('/api/auth/bootstrap-claims', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!migration.customToken) {
+    throw new Error('The server did not return refreshed sign-in claims.');
+  }
+
+  const { auth } = await import('./firebase-init.js');
+  const { signInWithCustomToken } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
+  await signInWithCustomToken(auth, migration.customToken);
+}
+
+async function clearRejectedSession() {
+  await request('/api/auth/logout', { method: 'POST', skipAuth: true }).catch(() => {});
+  try {
+    const { auth } = await import('./firebase-init.js');
+    const { signOut } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
+    await signOut(auth);
+  } catch (_) {}
+  cachedUserProfile = null;
+  try {
+    localStorage.removeItem('lumina_profile');
+  } catch (_) {}
+}
+
+async function requestCurrentProfile() {
+  const currentToken = await getIdToken();
+  const currentClaims = readTokenClaims(currentToken);
+  if (currentToken && Number(currentClaims?.platform_claim_version || 0) < PLATFORM_CLAIM_VERSION) {
+    await applyMigratedClaims(currentToken);
+  }
+
+  try {
+    return await request('/api/auth/me');
+  } catch (error) {
+    if (error.status !== 403) throw error;
+
+    // An administrator may have refreshed claims since this Firebase token was
+    // issued. Refresh once before attempting the server-verified legacy migration.
+    const refreshedToken = await getIdToken(true);
+    if (!refreshedToken) throw error;
+    try {
+      return await request('/api/auth/me');
+    } catch (retryError) {
+      if (retryError.status !== 403) throw retryError;
+      await applyMigratedClaims(refreshedToken);
+      return request('/api/auth/me');
+    }
+  }
 }
 
 export function onAuthChange(callback) {
@@ -137,9 +209,17 @@ export async function updateUserProfileData(updates) {
   return cachedUserProfile;
 }
 
-export async function fetchUserProfile() {
+export function fetchUserProfile() {
+  if (profileFetchPromise) return profileFetchPromise;
+  profileFetchPromise = loadUserProfile().finally(() => {
+    profileFetchPromise = null;
+  });
+  return profileFetchPromise;
+}
+
+async function loadUserProfile() {
   try {
-    const profile = await request('/api/auth/me');
+    const profile = await requestCurrentProfile();
     cachedUserProfile = { ...profile, id: profile.id || profile.uid };
     try {
       localStorage.setItem('lumina_profile', JSON.stringify(cachedUserProfile));
@@ -159,7 +239,11 @@ export async function fetchUserProfile() {
       }
     }
     return cachedUserProfile;
-  } catch (_) {
+  } catch (error) {
+    if (error.status === 403) {
+      await clearRejectedSession();
+      return null;
+    }
     return getUserProfile();
   }
 }

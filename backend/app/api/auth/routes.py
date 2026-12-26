@@ -18,8 +18,8 @@ from app.core.exceptions import BadRequestException, ForbiddenException, Service
 from app.core.role_claims import (
     SELF_SERVICE_ROLES,
     VALID_ROLES,
-    account_claims_match,
     claims_for_account,
+    role_claims_match,
 )
 from app.core.rate_limit import enforce_rate_limit
 from app.utils.helpers import get_timestamp
@@ -129,7 +129,7 @@ def _provision_claims(decoded: dict[str, Any]) -> dict[str, Any]:
     role = str(profile.get('role') or '').upper()
     if role not in VALID_ROLES:
         raise ForbiddenException("Your platform account does not have an assigned role")
-    if role not in SELF_SERVICE_ROLES and not account_claims_match(decoded, role):
+    if role not in SELF_SERVICE_ROLES and not role_claims_match(decoded, role):
         raise ForbiddenException("A trusted administrator must provision this role before sign-in")
     firebase_auth.set_custom_user_claims(uid, claims_for_account(role, True))
     return {**profile, 'id': uid}
@@ -380,7 +380,7 @@ def register_account(payload: dict[str, Any], request: Request):
 
 
 @router.post("/bootstrap-claims")
-def bootstrap_legacy_claims(credentials: HTTPAuthorizationCredentials = Depends(token_security)):
+def bootstrap_legacy_claims(response: Response, credentials: HTTPAuthorizationCredentials = Depends(token_security)):
     """Migrate existing approved accounts to trusted Firebase custom claims.
 
     This route is intentionally outside the normal approved-user dependency so an
@@ -406,7 +406,8 @@ def bootstrap_legacy_claims(credentials: HTTPAuthorizationCredentials = Depends(
 
     # Preserve the repository's former root-admin account, but bind the exception
     # to its verified Firebase email and provision the role only on the server.
-    if trusted_admin_email and email == trusted_admin_email and decoded.get('email_verified') is True:
+    trusted_admin = trusted_admin_email and email == trusted_admin_email and decoded.get('email_verified') is True
+    if trusted_admin:
         if profile_collection == 'faculty' and profile.get('role') not in (None, 'ADMIN'):
             raise ForbiddenException("This administrator account has a conflicting staff profile")
         admin_profile = {
@@ -422,22 +423,31 @@ def bootstrap_legacy_claims(credentials: HTTPAuthorizationCredentials = Depends(
         if not (profile or {}).get('createdAt'):
             admin_profile['createdAt'] = get_timestamp()
         db.collection('faculty').document(uid).set(admin_profile, merge=True)
-        firebase_auth.set_custom_user_claims(uid, claims_for_account('ADMIN', True))
-        return {"status": "claims_updated", "profile": admin_profile}
+        profile = admin_profile
+        role = 'ADMIN'
+    else:
+        if not profile or profile_collection not in {'students', 'faculty'}:
+            raise ForbiddenException("No platform account has been provisioned for this user")
+        if profile.get('status') != 'approved' or profile.get('isApproved') is not True:
+            raise ForbiddenException("Your account is awaiting approval")
 
-    if not profile or profile_collection not in {'students', 'faculty'}:
-        raise ForbiddenException("No platform account has been provisioned for this user")
-    if profile.get('status') != 'approved' or profile.get('isApproved') is not True:
-        raise ForbiddenException("Your account is awaiting approval")
+        role = str(profile.get('role') or '').upper()
+        if role not in VALID_ROLES:
+            raise ForbiddenException("Your platform account does not have an assigned role")
+        if role not in SELF_SERVICE_ROLES and not role_claims_match(decoded, role):
+            raise ForbiddenException("A trusted administrator must provision this role before migration")
 
-    role = str(profile.get('role') or '').upper()
-    if role not in VALID_ROLES:
-        raise ForbiddenException("Your platform account does not have an assigned role")
-    if role not in SELF_SERVICE_ROLES and not account_claims_match(decoded, role):
-        raise ForbiddenException("A trusted administrator must provision this role before migration")
+        profile = {**profile, 'id': uid}
 
-    firebase_auth.set_custom_user_claims(uid, claims_for_account(role, True))
-    return {"status": "claims_updated", "profile": {**profile, 'id': uid}}
+    claims = claims_for_account(role, True)
+    firebase_auth.set_custom_user_claims(uid, claims)
+    custom_token_raw = firebase_auth.create_custom_token(uid, claims)
+    custom_token = custom_token_raw.decode('utf-8') if isinstance(custom_token_raw, bytes) else str(custom_token_raw)
+    refreshed = _identity_request('signInWithCustomToken', {
+        'token': custom_token, 'returnSecureToken': True,
+    })
+    _set_session(response, refreshed['idToken'])
+    return {"status": "claims_updated", "profile": profile, "customToken": custom_token}
 
 @router.post("/verify-token")
 def verify_token(user = Depends(get_current_user)):
