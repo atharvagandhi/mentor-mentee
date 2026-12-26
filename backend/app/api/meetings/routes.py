@@ -2,6 +2,9 @@ import os
 import base64
 import hashlib
 import hmac
+import json
+import logging
+import re
 import time
 from datetime import datetime
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Request
@@ -9,7 +12,7 @@ from fastapi.responses import FileResponse
 from google.cloud.firestore_v1.base_query import FieldFilter
 from app.core.dependencies import get_current_user
 from app.core.rate_limit import enforce_rate_limit
-from app.api.ai.routes import transcribe_audio_bytes
+from app.api.ai.routes import ChatMessage, ChatRequest, chat as ai_chat, transcribe_audio_bytes
 from app.services.meeting_service import MeetingService
 from app.services.drive_service import DriveService
 from app.repositories.meeting_repository import MeetingRepository
@@ -24,6 +27,7 @@ from firebase_admin import firestore as admin_firestore
 from uuid import uuid4
 
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
+logger = logging.getLogger(__name__)
 MAX_MEETING_TRANSCRIPTION_BYTES = 25 * 1024 * 1024
 
 
@@ -369,8 +373,121 @@ def get_ai_notes(meeting_id: str, user = Depends(get_current_user)):
     return {"hasAiNotes": True, "aiNotes": ai_notes, "meetingId": meeting_id}
 
 
+def _report_chunks(text: str, max_chars: int = 6000) -> list[str]:
+    chunks: list[str] = []
+    current = ""
+    for line in str(text or "").splitlines(keepends=True):
+        remaining = line
+        while len(remaining) > max_chars:
+            split_at = remaining.rfind(" ", 0, max_chars)
+            if split_at < max_chars * 0.6:
+                split_at = max_chars
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(remaining[:split_at])
+            remaining = remaining[split_at:]
+        if current and len(current) + len(remaining) > max_chars:
+            chunks.append(current)
+            current = ""
+        current += remaining
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def _report_content_missing(value: object) -> bool:
+    normalized = re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
+    if not normalized:
+        return True
+    placeholders = {
+        "not recorded", "none", "n a", "nil", "no discussion details were recorded",
+        "no substantive issues were recorded during this session", "no discussion details were recorded",
+        "no issues recorded", "no issues were recorded", "no action items recorded",
+        "no action items were recorded", "not available", "not provided",
+    }
+    return normalized in placeholders or normalized.startswith((
+        "no discussion details were recorded ",
+        "no substantive issues were recorded ",
+        "no issues were recorded ",
+        "no action items were recorded ",
+    ))
+
+
+async def _extract_report_sections(transcript: str, notes: str, meeting: dict, user: dict) -> dict:
+    source_chunks = _report_chunks(transcript) if transcript else [notes[:6000]] if notes else []
+    extracted = []
+    for index, chunk in enumerate(source_chunks):
+        prompt = f"""Prepare a factual mentorship report summary from section {index + 1} of {len(source_chunks)}.
+Meeting topic: {meeting.get('type') or meeting.get('topic') or 'Mentorship session'}
+Meeting purpose: {str(meeting.get('description') or 'Not recorded')[:1000]}
+Faculty notes: {str(notes or 'Not recorded')[:3000]}
+Transcript section:
+{chunk}
+
+Return one JSON object with keys: issuesDiscussed, actionItems, remarks, riskLevel, riskSignals, tasks.
+Summarize only explicit student problems or concerns under issuesDiscussed. Never paste the conversation or ordinary discussion there.
+Use concise issue statements, not a dialogue transcript. Use only facts in this section and notes. Do not invent actions, tasks, dates, or risk.
+Use "Not recorded" when the source contains no issue or action. riskLevel must be NOT_ASSESSED unless a supported rating is explicitly stated.
+Return JSON only."""
+        try:
+            response = await ai_chat(
+                ChatRequest(
+                    messages=[ChatMessage(role="user", content=prompt)],
+                    temperature=0.1,
+                    maxTokens=1200,
+                ),
+                user=user,
+            )
+        except Exception as error:
+            logger.warning("Meeting report AI extraction unavailable (%s)", type(error).__name__)
+            return {}
+
+        content = str(response.get("content") or "")
+        json_match = re.search(r"\{[\s\S]*\}", content)
+        if not json_match:
+            continue
+        try:
+            result = json.loads(json_match.group(0))
+            if isinstance(result, dict):
+                extracted.append(result)
+        except json.JSONDecodeError:
+            continue
+
+    def unique_lines(key: str) -> list[str]:
+        values = []
+        seen = set()
+        for item in extracted:
+            raw = item.get(key, [])
+            if isinstance(raw, list):
+                candidates = raw
+            else:
+                candidates = str(raw or "").splitlines()
+            for candidate in candidates:
+                line = re.sub(r"^\s*[•*-]\s*", "", str(candidate)).strip()
+                if _report_content_missing(line):
+                    continue
+                normalized = re.sub(r"\s+", " ", line).lower()
+                if normalized not in seen:
+                    seen.add(normalized)
+                    values.append(line)
+        return values
+
+    risk_order = {"NOT_ASSESSED": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3}
+    risks = [str(item.get("riskLevel") or "NOT_ASSESSED").upper() for item in extracted]
+    risk_level = max((risk for risk in risks if risk in risk_order), key=risk_order.get, default="NOT_ASSESSED")
+    return {
+        "issuesDiscussed": "\n".join(f"• {line}" for line in unique_lines("issuesDiscussed")) or "Not recorded.",
+        "actionItems": "\n".join(f"• {line}" for line in unique_lines("actionItems")) or "Not recorded.",
+        "remarks": "\n".join(f"• {line}" for line in unique_lines("remarks")),
+        "tasks": unique_lines("tasks"),
+        "riskSignals": unique_lines("riskSignals"),
+        "riskLevel": risk_level,
+    }
+
+
 @router.post("/{meeting_id}/report")
-def save_private_report(meeting_id: str, data: dict, user=Depends(get_current_user)):
+async def save_private_report(meeting_id: str, data: dict, user=Depends(get_current_user)):
     repo = MeetingRepository()
     meeting = repo.get_by_id(meeting_id)
     if not meeting:
@@ -388,13 +505,71 @@ def save_private_report(meeting_id: str, data: dict, user=Depends(get_current_us
         "extractedSentences", "actionItems", "remarks", "confidentialObservations",
         "confidentialNotes", "riskLevel", "riskSignals", "tasks", "department",
         "preparedBy", "checkedBy", "verifiedBy", "hodName", "savedAt", "aiGenerated",
-        "verifiedAt", "generatedAt",
+        "verifiedAt", "generatedAt", "analysisVersion", "recordingUrl", "recordingDownloadUrl",
     }
     report = {key: value for key, value in data.items() if key in allowed_fields}
+    private_ref = repo.db.collection("meeting_private").document(meeting_id)
+    private_snapshot = private_ref.get()
+    private_data = private_snapshot.to_dict() or {} if private_snapshot.exists else {}
+    previous_report = private_data.get("report") if isinstance(private_data.get("report"), dict) else {}
+    previous_notes = private_data.get("aiNotes") if isinstance(private_data.get("aiNotes"), dict) else {}
+    report = {
+        **previous_report,
+        **{key: value for key, value in report.items() if value not in (None, "")},
+    }
+
+    transcript = str(report.get("transcript") or previous_notes.get("transcript") or "").strip()
+    if not transcript and meeting.get("hasRecording"):
+        try:
+            transcription = await transcribe_stored_meeting_recording(meeting_id, user=user)
+            transcript = str(transcription.get("text") or "").strip()
+        except Exception as error:
+            logger.warning("Stored recording could not be added to meeting report (%s)", type(error).__name__)
+    if transcript:
+        report["transcript"] = transcript
+
+    notes = str(
+        report.get("issuesDiscussed")
+        or report.get("remarks")
+        or previous_notes.get("issuesDiscussed")
+        or previous_notes.get("remarks")
+        or ""
+    ).strip()
+    if transcript and _report_content_missing(report.get("issuesDiscussed")):
+        insights = await _extract_report_sections(transcript, notes, meeting, user)
+        if insights:
+            report.update({
+                "issuesDiscussed": insights.get("issuesDiscussed") or "Not recorded.",
+                "actionItems": report.get("actionItems") if not _report_content_missing(report.get("actionItems")) else insights.get("actionItems"),
+                "riskLevel": report.get("riskLevel") if report.get("riskLevel") not in (None, "", "NOT_ASSESSED") else insights.get("riskLevel"),
+                "riskSignals": report.get("riskSignals") or insights.get("riskSignals", []),
+                "tasks": report.get("tasks") or insights.get("tasks", []),
+                "remarks": report.get("remarks") if not _report_content_missing(report.get("remarks")) else insights.get("remarks", ""),
+                "analysisVersion": 3,
+            })
+            private_ai_notes = {
+                **previous_notes,
+                "transcript": transcript,
+                "issuesDiscussed": report.get("issuesDiscussed"),
+                "actionItems": report.get("actionItems"),
+                "riskLevel": report.get("riskLevel", "NOT_ASSESSED"),
+                "riskSignals": report.get("riskSignals", []),
+                "tasks": report.get("tasks", []),
+                "remarks": report.get("remarks", ""),
+                "transcriptSource": "stored-recording",
+                "analysisVersion": 3,
+                "generatedAt": get_timestamp(),
+            }
+        else:
+            private_ai_notes = previous_notes
+    else:
+        private_ai_notes = previous_notes
+
     saved_at = get_timestamp()
-    repo.db.collection("meeting_private").document(meeting_id).set(
-        {"report": report, "updatedAt": saved_at}, merge=True
-    )
+    private_update = {"report": report, "updatedAt": saved_at}
+    if private_ai_notes:
+        private_update["aiNotes"] = private_ai_notes
+    private_ref.set(private_update, merge=True)
     repo.update(meeting_id, {"hasAiNotes": True, "updatedAt": saved_at})
     return {"success": True, "meetingId": meeting_id}
 
@@ -409,7 +584,19 @@ def get_private_report(meeting_id: str, user=Depends(get_current_user)):
         raise ForbiddenException("You do not have access to this meeting's report")
     private_doc = repo.db.collection("meeting_private").document(meeting_id).get()
     private_data = private_doc.to_dict() if private_doc.exists else {}
-    return {"report": private_data.get("report") or meeting.get("report"), "meetingId": meeting_id}
+    report = private_data.get("report") or meeting.get("report") or {}
+    report = dict(report) if isinstance(report, dict) else {}
+    ai_notes = private_data.get("aiNotes") or meeting.get("aiNotes") or {}
+    if isinstance(ai_notes, dict):
+        for field in (
+            "transcript", "issuesDiscussed", "actionItems", "remarks", "riskLevel",
+            "riskSignals", "tasks", "analysisVersion", "generatedAt",
+        ):
+            current = report.get(field)
+            if (field == "riskLevel" and str(current or "").upper() == "NOT_ASSESSED") or _report_content_missing(current):
+                if ai_notes.get(field) not in (None, ""):
+                    report[field] = ai_notes[field]
+    return {"report": report, "meetingId": meeting_id}
 
 
 @router.get("/{meeting_id}/minutes")
