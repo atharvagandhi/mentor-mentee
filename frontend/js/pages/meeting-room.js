@@ -996,6 +996,7 @@ export async function render(container) {
       </div>`;
 
   const peers = new Map();
+  const peerIdentities = new Map();
   const remoteMediaStreams = new Map();
   const signaling = createSignaling(meetingId, user, isMentor);
   const timerText = document.getElementById('meeting-timer-text');
@@ -1022,6 +1023,13 @@ export async function render(container) {
   let waitingList = [];
   let raisedHands = new Set();
   let fullTranscriptLog = [];
+
+  function sameMeetingPerson(left, right) {
+    if (left?.userId && right?.userId) return left.userId === right.userId;
+    const leftName = String(left?.name || left?.displayName || '').trim().toLocaleLowerCase();
+    const rightName = String(right?.name || right?.displayName || '').trim().toLocaleLowerCase();
+    return Boolean(leftName && rightName && leftName === rightName);
+  }
 
   // Helper: update tile layout classes
   function updateGridClass() {
@@ -1187,8 +1195,12 @@ export async function render(container) {
     updateGridClass();
   }
 
-  function createPeer(id, name, offer) {
+  function createPeer(id, name, offer, userId = null) {
     if (peers.has(id)) return peers.get(id);
+    const identity = { userId, name: name || 'Participant' };
+    if (participants.some(person => person.id !== id && sameMeetingPerson(person, identity))) return null;
+    if ([...peerIdentities.entries()].some(([peerId, person]) => peerId !== id && sameMeetingPerson(person, identity))) return null;
+    peerIdentities.set(id, identity);
     const peer = createPeerConnection(signaling, localStream, id);
     let remoteStream = remoteMediaStreams.get(id);
     if (!remoteStream) {
@@ -1575,35 +1587,36 @@ export async function render(container) {
         // Deduplicate by account ID as reconnects may leave more than one
         // signaling presence for the same person.
         const seenIds = new Set([message.id]);
-        const seenUsers = new Set(user.id ? [user.id] : []);
+        const seenPeople = [{ id: message.id, userId: user.id || null, name: user.name }];
         const dedupedPeers = message.peers.filter(p => {
-          if (seenIds.has(p.id) || (p.userId && seenUsers.has(p.userId))) return false;
+          if (seenIds.has(p.id) || seenPeople.some(person => sameMeetingPerson(person, p))) return false;
           seenIds.add(p.id);
-          if (p.userId) seenUsers.add(p.userId);
+          seenPeople.push(p);
           return true;
         });
         participants = [{ id: message.id, userId: user.id, name: user.name, isHost: isMentor }, ...dedupedPeers];
         renderRoster(participants, waitingList);
         dedupedPeers.forEach(person => {
-          createPeer(person.id, person.name, true);
+          createPeer(person.id, person.name, true, person.userId || null);
         });
       });
 
       signaling.onMessage('peer-joined', message => {
         // Guard: don't add self or duplicate entries
         if (message.id === signaling.selfId) return;
-        if (message.userId && participants.some(person => person.userId === message.userId)) return;
-        if (participants.some(person => person.id === message.id)) return;
+        if (participants.some(person => person.id === message.id || sameMeetingPerson(person, message))) return;
         participants = participants.filter(p => p.id !== message.id);
         participants.push({ id: message.id, userId: message.userId || null, name: message.name, isHost: message.isHost });
         renderRoster(participants, waitingList);
-        createPeer(message.id, message.name, false);
+        createPeer(message.id, message.name, false, message.userId || null);
         showToast(`${message.name} joined the meeting`, 'info');
       });
 
       signaling.onMessage('signal', message => {
-        if (message.userId && participants.some(person => person.userId === message.userId && person.id !== message.from)) return;
-        createPeer(message.from, message.name, false).handleSignal(message.signal).catch(handleError);
+        const identity = { userId: message.userId || null, name: message.name || 'Participant' };
+        if (participants.some(person => person.id !== message.from && sameMeetingPerson(person, identity))) return;
+        const peer = createPeer(message.from, message.name, false, message.userId || null);
+        peer?.handleSignal(message.signal).catch(handleError);
       });
 
       signaling.onMessage('peer-left', message => {
@@ -1612,6 +1625,7 @@ export async function render(container) {
         renderRoster(participants, waitingList);
         peers.get(message.id)?.close();
         peers.delete(message.id);
+        peerIdentities.delete(message.id);
         remoteMediaStreams.delete(message.id);
         const tile = container.querySelector(`[data-peer="${message.id}"]`);
         if (tile) tile.remove();
