@@ -149,7 +149,11 @@ function renderExamBreakdown(rows, container) {
   const visible = rows.filter(row => Object.entries(filters).every(([key, selected]) => !selected || String(row[key]).toLowerCase() === selected.toLowerCase()));
   const target = container.querySelector('#exam-breakdown-table');
   const summary = container.querySelector('#exam-breakdown-summary');
-  if (summary) summary.textContent = `${visible.length} class / exam group${visible.length === 1 ? '' : 's'} · ${visible.reduce((sum, row) => sum + row.studentCount, 0)} student result entries`;
+  if (summary) {
+    const studentEntries = visible.reduce((sum, row) => sum + row.studentCount, 0);
+    const assessedEntries = visible.reduce((sum, row) => sum + row.assessedCount, 0);
+    summary.textContent = `${visible.length} class / exam group${visible.length === 1 ? '' : 's'} · ${assessedEntries}/${studentEntries} student marks recorded`;
+  }
   if (!target) return;
   const exportButton = container.querySelector('#exam-breakdown-export');
   if (exportButton) exportButton.disabled = visible.length === 0;
