@@ -81,7 +81,17 @@ def _auth_rate_limit(key: str, action: str, maximum: int, seconds: int) -> None:
     )
 
 
-def _get_profile(uid: str):
+def _get_profile(uid: str, signed_role: str | None = None):
+    # Firebase custom claims are server-signed. Use the role to avoid reading
+    # both profile collections on every established account login.
+    role = str(signed_role or '').upper()
+    if role in VALID_ROLES:
+        collection = 'students' if role == 'STUDENT' else 'faculty'
+        profile_doc = db.collection(collection).document(uid).get()
+        if profile_doc.exists:
+            return collection, profile_doc, profile_doc.to_dict() or {}
+        return None, None, None
+
     student_doc = db.collection('students').document(uid).get()
     faculty_doc = db.collection('faculty').document(uid).get()
     if faculty_doc.exists:
@@ -107,7 +117,7 @@ def _provision_claims(decoded: dict[str, Any]) -> dict[str, Any]:
         raise UnauthorizedException("Invalid authentication credentials")
 
     trusted_admin_email = settings.LEGACY_SUPER_ADMIN_EMAIL.strip().lower()
-    profile_collection, _profile_doc, profile = _get_profile(uid)
+    profile_collection, _profile_doc, profile = _get_profile(uid, decoded.get('role'))
     if trusted_admin_email and email == trusted_admin_email and decoded.get('email_verified') is True:
         if profile_collection == 'faculty' and profile.get('role') not in (None, 'ADMIN'):
             raise ForbiddenException("This administrator account has a conflicting staff profile")
@@ -413,7 +423,7 @@ def bootstrap_legacy_claims(response: Response, credentials: HTTPAuthorizationCr
 
     email = str(decoded.get('email') or '').strip().lower()
     trusted_admin_email = settings.LEGACY_SUPER_ADMIN_EMAIL.strip().lower()
-    profile_collection, profile_doc, profile = _get_profile(uid)
+    profile_collection, profile_doc, profile = _get_profile(uid, decoded.get('role'))
 
     # Preserve the repository's former root-admin account, but bind the exception
     # to its verified Firebase email and provision the role only on the server.
