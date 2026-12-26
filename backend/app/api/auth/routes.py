@@ -443,10 +443,15 @@ def bootstrap_legacy_claims(response: Response, credentials: HTTPAuthorizationCr
     firebase_auth.set_custom_user_claims(uid, claims)
     custom_token_raw = firebase_auth.create_custom_token(uid, claims)
     custom_token = custom_token_raw.decode('utf-8') if isinstance(custom_token_raw, bytes) else str(custom_token_raw)
-    refreshed = _identity_request('signInWithCustomToken', {
-        'token': custom_token, 'returnSecureToken': True,
-    })
-    _set_session(response, refreshed['idToken'])
+    # The browser exchanges this token through its already-configured Firebase
+    # client. Avoid a second server-side Identity Toolkit request during claim
+    # migration; it can fail independently of the verified account migration.
+    response.delete_cookie(
+        key=settings.SESSION_COOKIE_NAME,
+        path='/',
+        samesite='none',
+        secure=settings.SESSION_COOKIE_SECURE,
+    )
     return {"status": "claims_updated", "profile": profile, "customToken": custom_token}
 
 @router.post("/verify-token")
