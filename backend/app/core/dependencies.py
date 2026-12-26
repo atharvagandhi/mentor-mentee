@@ -1,3 +1,4 @@
+import logging
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.firebase.client import firebase_auth, db
@@ -6,6 +7,7 @@ from app.core.exceptions import UnauthorizedException, ForbiddenException, Servi
 from app.core.role_claims import claims_for_account
 from app.models.enums import UserRole
 
+logger = logging.getLogger(__name__)
 security = HTTPBearer(auto_error=False)
 
 def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials = Depends(security)):
@@ -13,14 +15,18 @@ def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials
         raise ServiceUnavailableException("Authentication service is not configured")
     try:
         # Browser clients use an HttpOnly session cookie. Keep Bearer-token
-        # support for non-browser API consumers.
+        # support for non-browser API consumers and cross-origin clients.
         if credentials:
-            decoded_token = firebase_auth.verify_id_token(credentials.credentials, check_revoked=True)
+            decoded_token = firebase_auth.verify_id_token(
+                credentials.credentials, check_revoked=True, clock_skew_seconds=10
+            )
         else:
             session_cookie = request.cookies.get(settings.SESSION_COOKIE_NAME)
             if not session_cookie:
                 raise UnauthorizedException("Authentication required")
-            decoded_token = firebase_auth.verify_session_cookie(session_cookie, check_revoked=True)
+            decoded_token = firebase_auth.verify_session_cookie(
+                session_cookie, check_revoked=True, clock_skew_seconds=10
+            )
         uid = decoded_token.get('uid')
         if not uid:
             raise UnauthorizedException("Invalid authentication credentials")
@@ -63,7 +69,8 @@ def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials
         return current_user
     except (UnauthorizedException, ForbiddenException, ServiceUnavailableException):
         raise
-    except Exception:
+    except Exception as exc:
+        logger.warning("Token verification failed (%s)", type(exc).__name__)
         raise UnauthorizedException("Invalid authentication credentials")
 
 def require_role(*roles: UserRole):

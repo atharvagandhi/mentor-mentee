@@ -6,6 +6,7 @@ let cachedUserProfile = null;
 const authListeners = new Set();
 const PLATFORM_CLAIM_VERSION = 2;
 let profileFetchPromise = null;
+let isApplyingCustomToken = false;
 
 async function request(path, options = {}) {
   const { skipAuth = false, ...fetchOptions } = options;
@@ -129,7 +130,8 @@ function hasCurrentAccountClaims(claims, knownRole) {
 async function applyMigratedClaims(token) {
   const migration = await request('/api/auth/bootstrap-claims', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}` }
+    headers: { Authorization: `Bearer ${token}` },
+    skipAuth: true
   });
   if (!migration.customToken) {
     throw new Error('The server did not return refreshed sign-in claims.');
@@ -137,7 +139,12 @@ async function applyMigratedClaims(token) {
 
   const { auth } = await import('./firebase-init.js');
   const { signInWithCustomToken } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
-  await signInWithCustomToken(auth, migration.customToken);
+  isApplyingCustomToken = true;
+  try {
+    await signInWithCustomToken(auth, migration.customToken);
+  } finally {
+    isApplyingCustomToken = false;
+  }
 }
 
 async function clearRejectedSession() {
@@ -151,24 +158,42 @@ async function clearRejectedSession() {
   try {
     localStorage.removeItem('lumina_profile');
   } catch (_) {}
+  notify();
 }
 
 async function requestCurrentProfile() {
   // Refresh Firebase's cached token before the first protected API request so
   // recently updated account claims do not produce a visible 403 on startup.
-  const currentToken = await getIdToken(true);
+  let currentToken = await getIdToken(true);
+  if (!currentToken) {
+    currentToken = await getIdToken(false);
+  }
   const currentClaims = readTokenClaims(currentToken);
   const cachedRole = getUserProfile()?.role;
   if (currentToken && !hasCurrentAccountClaims(currentClaims, cachedRole)) {
     await applyMigratedClaims(currentToken);
+    currentToken = await getIdToken(true);
   }
 
+  const fetchMe = (token) => request('/api/auth/me', token ? {
+    headers: { Authorization: `Bearer ${token}` },
+    skipAuth: true
+  } : {});
+
   try {
-    return await request('/api/auth/me');
+    return await fetchMe(currentToken);
   } catch (error) {
+    if (error.status === 401 && currentToken) {
+      const refreshed = await getIdToken(true);
+      if (refreshed && refreshed !== currentToken) {
+        return fetchMe(refreshed);
+      }
+      throw error;
+    }
     if (error.status !== 403 || !currentToken) throw error;
     await applyMigratedClaims(currentToken);
-    return request('/api/auth/me');
+    const refreshed = await getIdToken(true);
+    return fetchMe(refreshed);
   }
 }
 
@@ -179,6 +204,7 @@ export function onAuthChange(callback) {
   import('./firebase-init.js').then(({ auth }) => {
     return import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js').then(({ onAuthStateChanged }) => {
       unsubscribeFirebase = onAuthStateChanged(auth, async user => {
+        if (isApplyingCustomToken) return;
         if (user) {
           await fetchUserProfile().catch(() => {});
         } else {
@@ -236,13 +262,19 @@ async function loadUserProfile() {
     } catch (_) {}
     if (profile.customToken) {
       try {
-        const { auth } = await import('./firebase-init.js');
-        const { signInWithCustomToken } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
-        // Always re-sign with the fresh custom token so Firestore claims stay up-to-date.
-        // Skipping when auth.currentUser already existed was the root cause of
-        // "Missing or insufficient permissions" on the Admin Dashboard.
-        if (auth) {
-          await signInWithCustomToken(auth, profile.customToken);
+        const latestToken = await getIdToken(false);
+        const latestClaims = readTokenClaims(latestToken);
+        if (!latestToken || !hasCurrentAccountClaims(latestClaims, profile.role)) {
+          const { auth } = await import('./firebase-init.js');
+          const { signInWithCustomToken } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
+          if (auth) {
+            isApplyingCustomToken = true;
+            try {
+              await signInWithCustomToken(auth, profile.customToken);
+            } finally {
+              isApplyingCustomToken = false;
+            }
+          }
         }
       } catch (e) {
         console.warn('Firebase client sign-in notice:', e);
@@ -250,7 +282,7 @@ async function loadUserProfile() {
     }
     return cachedUserProfile;
   } catch (error) {
-    if (error.status === 403) {
+    if (error.status === 401 || error.status === 403) {
       await clearRejectedSession();
       return null;
     }

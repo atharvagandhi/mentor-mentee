@@ -192,7 +192,7 @@ def login_with_server_session(payload: dict[str, Any], response: Response, reque
         'email': email, 'password': password, 'returnSecureToken': True,
     })
     try:
-        decoded = firebase_auth.verify_id_token(sign_in['idToken'], check_revoked=True)
+        decoded = firebase_auth.verify_id_token(sign_in['idToken'], check_revoked=True, clock_skew_seconds=10)
         profile = _provision_claims(decoded)
         role = str(profile.get('role') or 'STUDENT').upper()
         claims = claims_for_account(role, True)
@@ -399,7 +399,7 @@ def bootstrap_legacy_claims(response: Response, credentials: HTTPAuthorizationCr
         raise ServiceUnavailableException("Account migration is temporarily unavailable")
 
     try:
-        decoded = firebase_auth.verify_id_token(credentials.credentials, check_revoked=True)
+        decoded = firebase_auth.verify_id_token(credentials.credentials, check_revoked=True, clock_skew_seconds=10)
     except Exception:
         raise UnauthorizedException("Invalid authentication credentials")
 
