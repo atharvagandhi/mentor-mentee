@@ -213,6 +213,8 @@ export function semesterCountForCourse(student, courses = []) {
 export const ResultService = {
   async save({ student, semester, examName = '', academicYear = '', sgpa = null, cgpa = null, backlogs = null, subjects = [], uploadedBy = '' }) {
     if (!student?.id || !String(semester || '').trim()) throw new Error('A student and semester are required.');
+    if (!String(examName || '').trim()) throw new Error('An exam / result label is required.');
+    if (!String(academicYear || '').trim()) throw new Error('An academic year is required.');
     const semesterValue = String(semester).trim();
     const { api } = await import('/js/api.js');
     const payload = {
