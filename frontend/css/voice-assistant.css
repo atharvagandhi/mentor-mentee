@@ -2,7 +2,7 @@
   position: fixed;
   left: auto;
   right: 196px;
-  bottom: 24px;
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   z-index: 110000;
   font-family: var(--font, 'Inter', sans-serif);
 }
@@ -68,7 +68,7 @@
   #lumina-voice-assistant {
     left: 12px;
     right: auto;
-    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
   .lumina-voice-launcher { min-height: 44px; padding: 0 14px; }
   .lumina-voice-panel { bottom: 54px; }

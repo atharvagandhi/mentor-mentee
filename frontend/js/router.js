@@ -331,7 +331,9 @@ onAuthChange((user) => {
 document.addEventListener('click', (e) => {
 
     if (e.target.closest('#global-ai-copilot-btn')) {
-        aiAssistantWidget.toggleWindow();
+        e.preventDefault();
+        initAIAssistant();
+        aiAssistantWidget.toggleWindow(true);
     }
 
     if (e.target.closest('#global-web-issue-btn')) {
