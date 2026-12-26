@@ -6,11 +6,11 @@ export async function getLocalStream(video = true, audio = true) {
     try {
         return await navigator.mediaDevices.getUserMedia({ video, audio });
     } catch (err) {
-        console.warn('[Media] Camera and microphone unavailable, retrying audio only:', err);
+        console.info('[Media] Camera + microphone request was not granted; retrying microphone-only access.');
         try {
             return await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
         } catch (audioErr) {
-            console.warn('[Media] Joining without local media:', audioErr);
+            console.warn('[Media] Microphone permission is unavailable; joining in listen-only mode.', audioErr?.name || audioErr);
             return new MediaStream();
         }
     }

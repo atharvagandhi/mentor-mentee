@@ -8,6 +8,11 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     const pc = new RTCPeerConnection(STUN_SERVERS);
     const pendingCandidates = [];
     let onTrackCallback = null;
+    let makingOffer = false;
+    let ignoreOffer = false;
+    let isSettingRemoteAnswerPending = false;
+    const processedDescriptions = new Set();
+    const polite = String(signaling.selfId || '') > String(remoteId || '');
 
     if (localStream && localStream.getTracks) {
         localStream.getTracks().forEach(track => {
@@ -29,12 +34,15 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     };
 
     async function createOffer() {
+        if (pc.signalingState !== 'stable' || makingOffer) return;
         try {
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
+            makingOffer = true;
+            await pc.setLocalDescription(await pc.createOffer());
+            await signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
         } catch (e) {
             console.error('[WebRTC] Error creating offer:', e);
+        } finally {
+            makingOffer = false;
         }
     }
 
@@ -55,7 +63,31 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     async function handleSignal(signal) {
         try {
             if (signal.description) {
-                await pc.setRemoteDescription(new RTCSessionDescription(signal.description));
+                const description = signal.description;
+                const descriptionKey = `${description.type}:${description.sdp || ''}`;
+                if (processedDescriptions.has(descriptionKey)) return;
+
+                const readyForOffer = !makingOffer && (
+                    pc.signalingState === 'stable' || isSettingRemoteAnswerPending
+                );
+                const offerCollision = description.type === 'offer' && !readyForOffer;
+                ignoreOffer = !polite && offerCollision;
+                if (ignoreOffer) return;
+
+                if (offerCollision && polite) {
+                    await pc.setLocalDescription({ type: 'rollback' });
+                }
+
+                isSettingRemoteAnswerPending = description.type === 'answer';
+                try {
+                    await pc.setRemoteDescription(new RTCSessionDescription(description));
+                    processedDescriptions.add(descriptionKey);
+                    if (processedDescriptions.size > 12) {
+                        processedDescriptions.delete(processedDescriptions.values().next().value);
+                    }
+                } finally {
+                    isSettingRemoteAnswerPending = false;
+                }
                 while (pendingCandidates.length) {
                     const cand = pendingCandidates.shift();
                     try {
@@ -65,16 +97,16 @@ export function createPeerConnection(signaling, localStream, remoteId) {
                     }
                 }
                 if (signal.description.type === 'offer') {
-                    const answer = await pc.createAnswer();
-                    await pc.setLocalDescription(answer);
-                    signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
+                    await pc.setLocalDescription(await pc.createAnswer());
+                    await signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
                 }
             }
-            if (signal.candidate) {
+            if (signal.candidate && !ignoreOffer) {
                 await addCandidateSafely(signal.candidate);
             }
         } catch (e) {
-            console.error('[WebRTC] Error handling signal:', e);
+            if (e?.name !== 'InvalidStateError') console.error('[WebRTC] Error handling signal:', e);
+            else console.warn('[WebRTC] Ignored stale negotiation signal:', e.message);
         }
     }
 

@@ -752,6 +752,10 @@ export async function render(container) {
               <span class="control-btn-icon"><i class="ph ph-subtitles" aria-hidden="true"></i></span>
               <span class="control-btn-label" id="label-captions">Captions</span>
             </button>
+            <button class="control-btn" id="btn-enable-meeting-audio" type="button" title="Enable participant audio" aria-label="Enable participant audio" hidden>
+              <span class="control-btn-icon"><i class="ph ph-speaker-high" aria-hidden="true"></i></span>
+              <span class="control-btn-label">Enable audio</span>
+            </button>
             <button class="control-btn" id="btn-toggle-chat" type="button" title="Open meeting chat" aria-label="Open meeting chat">
               <span class="control-btn-icon"><i class="ph ph-chat-circle-dots" aria-hidden="true"></i></span>
               <span class="control-btn-label">Chat</span>
@@ -1026,7 +1030,9 @@ export async function render(container) {
       video = document.createElement('video');
       video.autoplay = true;
       video.playsInline = true;
-      video.muted = isLocal;
+      // Play remote audio through its own element so video playback and mobile
+      // autoplay policies cannot silently mute the participant's voice.
+      video.muted = true;
 
       avatar = document.createElement('div');
       avatar.className = 'tile-avatar';
@@ -1060,6 +1066,19 @@ export async function render(container) {
       statusIcons.id = `status-icons-${id}`;
 
       tile.append(video, avatar, labelBar, actionOverlay, handBadge, statusIcons);
+      if (!isLocal) {
+        const audio = document.createElement('audio');
+        audio.autoplay = true;
+        audio.playsInline = true;
+        audio.volume = 1;
+        audio.setAttribute('aria-label', `${name || 'Participant'} meeting audio`);
+        audio.style.position = 'absolute';
+        audio.style.width = '1px';
+        audio.style.height = '1px';
+        audio.style.opacity = '0';
+        audio.style.pointerEvents = 'none';
+        tile.appendChild(audio);
+      }
       grid.append(tile);
 
       // Pin / Spotlight Toggle
@@ -1096,6 +1115,31 @@ export async function render(container) {
     }
 
     video.play().catch(err => console.warn(`[Video] Play error for ${id}:`, err));
+
+    if (!isLocal) {
+      let audio = tile.querySelector('audio');
+      if (!audio) {
+        audio = document.createElement('audio');
+        audio.autoplay = true;
+        audio.playsInline = true;
+        audio.volume = 1;
+        audio.style.position = 'absolute';
+        audio.style.width = '1px';
+        audio.style.height = '1px';
+        audio.style.opacity = '0';
+        audio.style.pointerEvents = 'none';
+        tile.appendChild(audio);
+      }
+      if (audio.srcObject !== stream) audio.srcObject = stream;
+      audio.play().then(() => {
+        const enableAudioButton = document.getElementById('btn-enable-meeting-audio');
+        if (enableAudioButton) enableAudioButton.hidden = true;
+      }).catch(error => {
+        console.warn(`[Meeting Audio] Playback needs a user gesture for ${name || id}:`, error);
+        const enableAudioButton = document.getElementById('btn-enable-meeting-audio');
+        if (enableAudioButton) enableAudioButton.hidden = false;
+      });
+    }
 
     if (stream && stream.getVideoTracks) {
       const vTrack = stream.getVideoTracks()[0];
@@ -1435,7 +1479,7 @@ export async function render(container) {
       }
 
       if (!hasAudio && !hasVideo) {
-        showToast('Camera and microphone unavailable or blocked. Joined in listen-only mode.', 'warning');
+        showToast('Microphone and camera access are blocked. You can hear the meeting, but your voice will not send until microphone access is allowed in browser site settings.', 'warning');
       } else if (!hasVideo) {
         showToast('Camera not detected or permission denied. Joined with audio only.', 'info');
       }
@@ -1779,7 +1823,7 @@ export async function render(container) {
           showToast('Microphone connected', 'success');
         }
       } catch (err) {
-        showToast('Microphone access is blocked in your browser. Please click the lock icon in the address bar to allow microphone access.', 'warning');
+        showToast('Microphone access is blocked. Allow it in browser site settings, then click Mic to retry.', 'warning');
       }
     }
   };
@@ -1906,6 +1950,31 @@ export async function render(container) {
   let isCaptionsActive = false;
   const btnCaptions = document.getElementById('btn-toggle-captions');
   const captionsLabel = document.getElementById('label-captions');
+  document.getElementById('btn-enable-meeting-audio')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const remoteAudio = [...container.querySelectorAll('.video-tile audio')];
+    if (!remoteAudio.length) {
+      showToast('Participant audio will start when someone joins with a microphone.', 'info');
+      return;
+    }
+    let played = 0;
+    for (const audio of remoteAudio) {
+      try {
+        audio.muted = false;
+        audio.volume = 1;
+        await audio.play();
+        played++;
+      } catch (error) {
+        console.warn('[Meeting Audio] Could not start participant audio:', error);
+      }
+    }
+    if (played) {
+      button.hidden = true;
+      showToast('Participant audio is enabled.', 'success');
+    } else {
+      showToast('Audio is still blocked. Check this tab’s sound and browser permissions.', 'warning');
+    }
+  });
 
   if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
