@@ -58,6 +58,85 @@ const formatAttendanceDuration = seconds => {
   return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 };
 
+const parseAttendanceTimestamp = value => {
+  if (!value) return null;
+  const normalized = typeof value?.toDate === 'function' ? value.toDate() : value;
+  const timestamp = new Date(normalized).getTime();
+  return Number.isFinite(timestamp) ? timestamp : null;
+};
+
+const normalizedPersonKey = value => String(value || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+
+function isGreetingOnlyDialogue(value) {
+  const lines = String(value || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (!lines.length) return false;
+  return lines.every(line => {
+    const content = line
+      .replace(/^\s*[•*-]\s*/, '')
+      .replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/, '')
+      .replace(/^.*?:\s*/, '')
+      .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+      .replace(/[.!?,;:]+$/g, '')
+      .trim();
+    return /^(?:hi+|hello+|hey+|ok(?:ay)?|yes|no|thank you|thanks|good morning|good afternoon|good evening)$/i.test(content);
+  });
+}
+
+function buildAttendanceSummary(sessions, meeting) {
+  const meetingStart = parseAttendanceTimestamp(meeting.startedAt || meeting.actualStartedAt);
+  const meetingEnd = parseAttendanceTimestamp(meeting.endedAt || meeting.actualEndedAt);
+  const isClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(String(meeting.status || '').toUpperCase());
+  const fallbackEnd = meetingEnd || (!isClosed ? Date.now() : null);
+  const intervals = [];
+  let earliestJoin = null;
+  let latestLeave = null;
+  let storedSeconds = 0;
+
+  for (const session of sessions) {
+    let joined = parseAttendanceTimestamp(session.joinedAt);
+    let left = parseAttendanceTimestamp(session.leftAt) || fallbackEnd;
+    if (joined !== null && meetingStart !== null) joined = Math.max(joined, meetingStart);
+    if (left !== null && meetingEnd !== null) left = Math.min(left, meetingEnd);
+    if (joined !== null) earliestJoin = earliestJoin === null ? joined : Math.min(earliestJoin, joined);
+    if (left !== null) latestLeave = latestLeave === null ? left : Math.max(latestLeave, left);
+    if (joined !== null && left !== null && left >= joined) intervals.push([joined, left]);
+
+    const recordedSeconds = Number(session.durationSeconds);
+    if (Number.isFinite(recordedSeconds) && recordedSeconds > 0) storedSeconds += recordedSeconds;
+  }
+
+  intervals.sort((a, b) => a[0] - b[0]);
+  let durationSeconds = 0;
+  let intervalStart = null;
+  let intervalEnd = null;
+  for (const [start, end] of intervals) {
+    if (intervalStart === null) {
+      intervalStart = start;
+      intervalEnd = end;
+    } else if (start <= intervalEnd) {
+      intervalEnd = Math.max(intervalEnd, end);
+    } else {
+      durationSeconds += Math.floor((intervalEnd - intervalStart) / 1000);
+      intervalStart = start;
+      intervalEnd = end;
+    }
+  }
+  if (intervalStart !== null) durationSeconds += Math.floor((intervalEnd - intervalStart) / 1000);
+
+  if (!intervals.length && storedSeconds > 0) durationSeconds = storedSeconds;
+  const meetingDuration = meetingStart !== null && meetingEnd !== null && meetingEnd >= meetingStart
+    ? Math.floor((meetingEnd - meetingStart) / 1000)
+    : null;
+  if (meetingDuration !== null) durationSeconds = Math.min(durationSeconds, meetingDuration);
+  if (!intervals.length && storedSeconds <= 0) durationSeconds = null;
+
+  return {
+    joinedAt: earliestJoin === null ? null : new Date(earliestJoin).toISOString(),
+    leftAt: latestLeave === null ? null : new Date(latestLeave).toISOString(),
+    durationSeconds
+  };
+}
+
 export async function exportMentorStudentReport(format = 'excel') {
   showToast(`Preparing ${format.toUpperCase()} classwise allocation report...`, 'info');
   try {
@@ -907,8 +986,15 @@ export async function exportMeetingSessionReport(meeting) {
   if (meeting.id) {
     try {
       const latestMeeting = await MeetingService.get(meeting.id);
-      if (Array.isArray(latestMeeting?.attendees)) {
-        meeting = { ...meeting, attendees: latestMeeting.attendees };
+      if (latestMeeting && typeof latestMeeting === 'object') {
+        meeting = {
+          ...latestMeeting,
+          ...meeting,
+          ...(latestMeeting.startedAt ? { startedAt: latestMeeting.startedAt } : {}),
+          ...(latestMeeting.endedAt ? { endedAt: latestMeeting.endedAt } : {}),
+          ...(latestMeeting.status ? { status: latestMeeting.status } : {}),
+          ...(Array.isArray(latestMeeting.attendees) ? { attendees: latestMeeting.attendees } : {})
+        };
       }
     } catch (error) {
       console.warn('Could not refresh digital meeting attendance for report:', error);
@@ -979,8 +1065,13 @@ export async function exportMeetingSessionReport(meeting) {
       .join('\n');
   }
 
+  if (isGreetingOnlyDialogue(issues)) issues = 'No substantive issues were recorded during this session.';
+
   // Ensure extractedSentences is clean salient quotes, not identical to issues or full raw transcript
-  const extractedSentences = (rawExtractedSentences && rawExtractedSentences !== issues && !rawExtractedSentences.includes(issues))
+  const extractedSentences = (rawExtractedSentences
+    && !isGreetingOnlyDialogue(rawExtractedSentences)
+    && rawExtractedSentences !== issues
+    && !rawExtractedSentences.includes(issues))
     ? rawExtractedSentences
     : '';
 
@@ -1019,34 +1110,70 @@ export async function exportMeetingSessionReport(meeting) {
   // Collect students list for attendance sheet (excluding placeholder non-student strings)
   const isPlaceholderStudent = (name) => {
     const n = (name || '').trim().toLowerCase();
-    return !n || n === 'group meeting' || n === 'group' || n === 'all' || n === 'student' || n === 'student attendee' || n === 'unassigned';
+    return !n || n === 'group meeting' || n === 'group' || n === 'all' || n === 'student' || n === 'student attendee' || n === 'participant' || n === 'unassigned';
   };
 
-    let studentsList = [];
-  if (Array.isArray(meeting.attendees) && meeting.attendees.length > 0) {
-    studentsList = [...meeting.attendees].sort((a, b) => new Date(a.joinedAt || 0) - new Date(b.joinedAt || 0)).map(a => ({
-      name: a.name || 'Participant',
-      enrollment: a.enrollmentNumber || a.enrollment || a.prn || '—',
-      joinedAt: a.joinedAt || null,
-      leftAt: a.leftAt || null,
-      durationSeconds: a.durationSeconds ?? (a.joinedAt
-        ? Math.max(0, Math.floor(((a.leftAt ? new Date(a.leftAt) : new Date()) - new Date(a.joinedAt)) / 1000))
-        : null)
-    }));
-  } else if (Array.isArray(rpt.students) && rpt.students.length > 0) {
-    studentsList = rpt.students.filter(s => !isPlaceholderStudent(s.name || s.studentName));
-  } else if (Array.isArray(meeting.students) && meeting.students.length > 0) {
-    studentsList = meeting.students.filter(s => !isPlaceholderStudent(s.name || s.studentName));
-  } else if (meeting.studentName && !isPlaceholderStudent(meeting.studentName)) {
-    studentsList = [{ name: meeting.studentName, enrollment: meeting.studentEnrollment || meeting.studentEnrollmentNumber || meeting.enrollmentNumber || '—' }];
-  } else {
-    studentsList = [];
+  const attendanceSessions = Array.isArray(meeting.attendees)
+    ? meeting.attendees.filter(attendee => attendee && typeof attendee === 'object')
+    : [];
+  const hasReportRoster = Array.isArray(rpt.students) && rpt.students.length > 0;
+  const hasMeetingRoster = Array.isArray(meeting.students) && meeting.students.length > 0;
+  let roster = hasReportRoster ? rpt.students : hasMeetingRoster ? meeting.students : [];
+
+  if (!roster.length && attendanceSessions.length) {
+    const grouped = new Map();
+    for (const attendee of attendanceSessions) {
+      const name = attendee.name || attendee.displayName || '';
+      if (isPlaceholderStudent(name)) continue;
+      const key = attendee.userId
+        ? `id:${attendee.userId}`
+        : `name:${normalizedPersonKey(name)}|${normalizedPersonKey(attendee.enrollmentNumber || attendee.enrollment || attendee.prn)}`;
+      if (!grouped.has(key)) grouped.set(key, { ...attendee, name, _attendanceSessions: [] });
+      grouped.get(key)._attendanceSessions.push(attendee);
+    }
+    roster = [...grouped.values()];
+  }
+  if (!roster.length && meeting.studentName && !isPlaceholderStudent(meeting.studentName)) {
+    roster = [{
+      name: meeting.studentName,
+      enrollment: meeting.studentEnrollment || meeting.studentEnrollmentNumber || meeting.enrollmentNumber || ''
+    }];
   }
 
+  const uniqueRoster = [];
+  const rosterKeys = new Set();
+  for (const person of roster) {
+    const name = typeof person === 'string' ? person : person?.name || person?.studentName || person?.displayName || '';
+    if (isPlaceholderStudent(name)) continue;
+    const enrollment = typeof person === 'string' ? '' : person?.enrollment || person?.enrollmentNumber || person?.prn || person?.rollNumber || '';
+    const identity = typeof person === 'string' ? '' : person?.userId || person?.studentId || person?.id || '';
+    const key = identity ? `id:${identity}` : `name:${normalizedPersonKey(name)}|${normalizedPersonKey(enrollment)}`;
+    if (rosterKeys.has(key)) continue;
+    rosterKeys.add(key);
+
+    const sessions = person?._attendanceSessions || attendanceSessions.filter(attendee => {
+      const attendeeId = attendee.userId || attendee.studentId || attendee.id || '';
+      if (identity && attendeeId) return identity === attendeeId;
+      return (normalizedPersonKey(name) && normalizedPersonKey(name) === normalizedPersonKey(attendee.name || attendee.displayName))
+        || (normalizedPersonKey(enrollment) && normalizedPersonKey(enrollment) === normalizedPersonKey(attendee.enrollmentNumber || attendee.enrollment || attendee.prn));
+    });
+    const summary = buildAttendanceSummary(sessions.length ? sessions : (typeof person === 'object' ? [person] : []), meeting);
+    uniqueRoster.push({
+      name,
+      enrollment: enrollment || '—',
+      joinedAt: summary.joinedAt || (typeof person === 'object' ? person.joinedAt || null : null),
+      leftAt: summary.leftAt || (typeof person === 'object' ? person.leftAt || null : null),
+      durationSeconds: summary.durationSeconds
+    });
+  }
+  const studentsList = uniqueRoster.sort((a, b) => {
+    const aTime = parseAttendanceTimestamp(a.joinedAt) ?? Number.MAX_SAFE_INTEGER;
+    const bTime = parseAttendanceTimestamp(b.joinedAt) ?? Number.MAX_SAFE_INTEGER;
+    return aTime - bTime || a.name.localeCompare(b.name);
+  });
+
   const isGroupSession = meeting.studentId === 'ALL' || (meeting.studentName || '').toLowerCase() === 'group meeting' || (topic || '').toLowerCase().includes('group');
-  const participantCount = Array.isArray(meeting.attendees) && meeting.attendees.length
-    ? new Set(meeting.attendees.map(attendee => attendee?.userId || attendee?.name).filter(Boolean)).size
-    : studentsList.length;
+  const participantCount = studentsList.length;
   const totalStudentsText = `${participantCount} participant${participantCount === 1 ? '' : 's'} recorded`;
 
   const bannerUrl = window.location.origin + '/assets/images/mit_adt_header_banner.jpg';
