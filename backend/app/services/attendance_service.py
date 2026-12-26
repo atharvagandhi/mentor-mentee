@@ -1,3 +1,4 @@
+from google.cloud.firestore_v1.base_query import FieldFilter
 from app.core.exceptions import BadRequestException, NotFoundException
 from app.firebase.client import db
 from app.utils.helpers import get_timestamp
@@ -14,7 +15,9 @@ def recalculate_class_attendance(class_id: str) -> dict:
     class_data = class_doc.to_dict() or {}
 
     totals: dict[str, list[int]] = {}
-    for record_doc in db.collection("attendance_records").where("classId", "==", class_id).stream():
+    for record_doc in db.collection("attendance_records").where(
+        filter=FieldFilter("classId", "==", class_id)
+    ).stream():
         record = record_doc.to_dict() or {}
         student_id = str(record.get("studentId") or "")
         if not student_id:
@@ -23,7 +26,9 @@ def recalculate_class_attendance(class_id: str) -> dict:
         summary[0] += 1
         summary[1] += int(record.get("present") is True)
 
-    for student_doc in db.collection("students").where("classId", "==", class_id).stream():
+    for student_doc in db.collection("students").where(
+        filter=FieldFilter("classId", "==", class_id)
+    ).stream():
         totals.setdefault(student_doc.id, [0, 0])
 
     updated = 0

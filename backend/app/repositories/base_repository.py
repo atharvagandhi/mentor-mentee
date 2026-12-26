@@ -1,4 +1,5 @@
 from typing import Optional
+from google.cloud.firestore_v1.base_query import FieldFilter
 from app.core.exceptions import ServiceUnavailableException
 
 
@@ -51,7 +52,7 @@ class BaseRepository:
         ref = self.collection_ref
         if filters:
             for field, op, value in filters:
-                ref = ref.where(field, op, value)
+                ref = ref.where(filter=FieldFilter(field, op, value))
         if order_by:
             from google.cloud.firestore_v1 import query as q
             dir_val = q.Query.ASCENDING if direction == 'ASCENDING' else q.Query.DESCENDING

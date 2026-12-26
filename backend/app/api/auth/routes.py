@@ -6,6 +6,7 @@ from typing import Any
 
 import logging
 import httpx
+from google.cloud.firestore_v1.base_query import FieldFilter
 from fastapi import APIRouter, Depends, Request, Response
 
 logger = logging.getLogger(__name__)
@@ -254,7 +255,9 @@ def register_account(payload: dict[str, Any], request: Request):
         if department_doc.exists:
             department_record = {**(department_doc.to_dict() or {}), 'id': department_doc.id}
     elif department:
-        matches = list(db.collection('departments').where('name', '==', department).limit(2).get())
+        matches = list(db.collection('departments').where(
+            filter=FieldFilter('name', '==', department)
+        ).limit(2).get())
         if len(matches) == 1:
             department_record = {**(matches[0].to_dict() or {}), 'id': matches[0].id}
     if (
@@ -285,8 +288,8 @@ def register_account(payload: dict[str, Any], request: Request):
         if not class_doc or not class_doc.exists:
             matching_classes = list(
                 db.collection('classes')
-                .where('departmentId', '==', department_id)
-                .where('className', '==', class_name)
+                .where(filter=FieldFilter('departmentId', '==', department_id))
+                .where(filter=FieldFilter('className', '==', class_name))
                 .limit(2)
                 .get()
             )
@@ -319,9 +322,13 @@ def register_account(payload: dict[str, Any], request: Request):
         if class_year and class_year != year:
             raise BadRequestException("The selected year does not match this classroom")
         normalized_enrollment = enrollment.casefold()
-        existing = db.collection('students').where('enrollmentNumberNormalized', '==', normalized_enrollment).limit(1).get()
+        existing = db.collection('students').where(
+            filter=FieldFilter('enrollmentNumberNormalized', '==', normalized_enrollment)
+        ).limit(1).get()
         if not existing:
-            existing = db.collection('students').where('enrollmentNumber', '==', enrollment).limit(1).get()
+            existing = db.collection('students').where(
+                filter=FieldFilter('enrollmentNumber', '==', enrollment)
+            ).limit(1).get()
         if existing:
             raise BadRequestException("Enrollment number is already registered")
     elif not department or not str(profile_input.get('designation') or '').strip() or not str(profile_input.get('employeeId') or '').strip():

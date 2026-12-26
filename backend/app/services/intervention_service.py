@@ -1,5 +1,6 @@
 """Create idempotent mentor follow-ups from recorded academic risk signals."""
 
+from google.cloud.firestore_v1.base_query import FieldFilter
 from app.firebase.client import db
 from app.services.notification_service import NotificationService
 from app.utils.helpers import get_timestamp
@@ -134,7 +135,9 @@ def ensure_student_support_meeting(student_id: str, requested_by: dict | None = 
     if str(mentor.get("status") or "approved").lower() not in {"approved", "active"} or mentor.get("isApproved", True) is False:
         return None
 
-    meetings = db.collection("meetings").where("studentId", "==", student_id).stream()
+    meetings = db.collection("meetings").where(
+        filter=FieldFilter("studentId", "==", student_id)
+    ).stream()
     for meeting_doc in meetings:
         meeting = meeting_doc.to_dict() or {}
         if meeting.get("supportIntervention") is True:

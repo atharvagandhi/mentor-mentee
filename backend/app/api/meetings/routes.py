@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Request
 from fastapi.responses import FileResponse
+from google.cloud.firestore_v1.base_query import FieldFilter
 from app.core.dependencies import get_current_user
 from app.core.rate_limit import enforce_rate_limit
 from app.api.ai.routes import transcribe_audio_bytes
@@ -165,7 +166,9 @@ def _recording_recipient_emails(repo: MeetingRepository, meeting: dict) -> list[
         recipient_ids.add(student_id)
     elif meeting.get("mentorId"):
         for field in ("mentorId", "secondaryMentorId"):
-            for student in repo.db.collection("students").where(field, "==", meeting["mentorId"]).stream():
+            for student in repo.db.collection("students").where(
+                filter=FieldFilter(field, "==", meeting["mentorId"])
+            ).stream():
                 recipient_ids.add(student.id)
 
     emails = set()

@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.core.dependencies import get_current_user, require_role
 from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
@@ -261,7 +262,9 @@ def get_student_fees(student_id: str, user=Depends(get_current_user)):
         raise NotFoundException("Student record not found")
     snapshot = db.collection("student_finances").document(student_id).get()
     data = snapshot.to_dict() or {} if snapshot.exists else {}
-    payments = db.collection("student_fee_payments").where("studentId", "==", student_id).stream()
+    payments = db.collection("student_fee_payments").where(
+        filter=FieldFilter("studentId", "==", student_id)
+    ).stream()
     result = _fee_response(student_id, data)
     payment_rows = [payment.to_dict() or {} for payment in payments]
     result["payments"] = sorted(payment_rows, key=lambda item: str(item.get("recordedAt") or ""), reverse=True)[:20]
@@ -497,7 +500,9 @@ def publish_semester_result(data: dict, user=Depends(require_role(UserRole.ADMIN
     }
 
     # Do not let an older-semester upload roll back the student's current summary.
-    result_refs = db.collection("academic_results").where("studentId", "==", student_id).stream()
+    result_refs = db.collection("academic_results").where(
+        filter=FieldFilter("studentId", "==", student_id)
+    ).stream()
     existing_results = [item.to_dict() or {} for item in result_refs if item.id != result_id]
     latest = max(existing_results + [result], key=_result_rank)
     updates = {
