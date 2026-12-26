@@ -2,7 +2,7 @@
  * @fileoverview RTCPeerConnection lifecycle and ICE candidate exchanges
  * @module peer
  */
-import { STUN_SERVERS } from '/js/config.js';
+import { STUN_SERVERS } from '/js/config.js?v=2';
 
 let activeIceServers = STUN_SERVERS.iceServers;
 
@@ -44,6 +44,11 @@ export function createPeerConnection(signaling, localStream, remoteId) {
 
     pc.oniceconnectionstatechange = () => {
         console.info(`[WebRTC] ICE connection (${remoteId}): ${pc.iceConnectionState}`);
+        if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+            logSelectedIceRoute();
+        } else if (pc.iceConnectionState === 'failed') {
+            logGatheredCandidateTypes();
+        }
     };
     pc.onconnectionstatechange = () => {
         console.info(`[WebRTC] Peer connection (${remoteId}): ${pc.connectionState}`);
@@ -51,6 +56,34 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     pc.onicegatheringstatechange = () => {
         console.info(`[WebRTC] ICE gathering (${remoteId}): ${pc.iceGatheringState}`);
     };
+
+    async function logSelectedIceRoute() {
+        try {
+            const report = await pc.getStats();
+            const values = [...report.values()];
+            const transport = values.find(item => item.type === 'transport' && item.selectedCandidatePairId);
+            const pair = (transport && report.get(transport.selectedCandidatePairId))
+                || values.find(item => item.type === 'candidate-pair' && item.state === 'succeeded' && (item.selected || item.nominated));
+            if (!pair) return;
+            const local = report.get(pair.localCandidateId);
+            const remote = report.get(pair.remoteCandidateId);
+            console.info(`[WebRTC] Media route to ${remoteId}: ${local?.candidateType || 'unknown'} → ${remote?.candidateType || 'unknown'} (${local?.protocol || 'unknown'})`);
+        } catch (error) {
+            console.info(`[WebRTC] Could not inspect selected media route to ${remoteId}:`, error?.name || 'stats unavailable');
+        }
+    }
+
+    async function logGatheredCandidateTypes() {
+        try {
+            const report = await pc.getStats();
+            const types = [...report.values()]
+                .filter(item => item.type === 'local-candidate')
+                .map(item => `${item.candidateType || 'unknown'}/${item.protocol || 'unknown'}`);
+            console.info(`[WebRTC] Local candidate types for ${remoteId}: ${[...new Set(types)].join(', ') || 'none'}`);
+        } catch (error) {
+            console.info(`[WebRTC] Could not inspect local candidates for ${remoteId}:`, error?.name || 'stats unavailable');
+        }
+    }
 
     pc.ontrack = event => {
         console.info(`[WebRTC] Received ${event.track.kind} track from peer ${remoteId}.`);

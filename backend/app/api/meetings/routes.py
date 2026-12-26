@@ -27,6 +27,7 @@ router = APIRouter(prefix="/meetings", tags=["Meetings"])
 def get_meeting_ice_servers(user=Depends(get_current_user)):
     """Return public STUN servers and short-lived TURN REST credentials when configured."""
     ice_servers = [
+        {"urls": "stun:stun.cloudflare.com:3478"},
         {"urls": "stun:stun.l.google.com:19302"},
         {"urls": "stun:stun1.l.google.com:19302"},
     ]
@@ -38,7 +39,7 @@ def get_meeting_ice_servers(user=Depends(get_current_user)):
             hmac.new(secret.encode("utf-8"), username.encode("utf-8"), hashlib.sha1).digest()
         ).decode("ascii")
         ice_servers.append({"urls": urls, "username": username, "credential": credential})
-    return {"iceServers": ice_servers, "turnEnabled": len(ice_servers) > 2}
+    return {"iceServers": ice_servers, "turnEnabled": len(ice_servers) > 3}
 
 
 @router.post("/students/{student_id}/attendance-intervention")
