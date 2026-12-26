@@ -8,6 +8,7 @@ import { FacultyService, StudentService, IssueService, MeetingService } from '/j
 import { showToast } from '/js/components/toast.js';
 import { escapeHtml } from '/js/utils.js';
 import { getUserProfile } from '/js/auth.js';
+import { ensureXLSXLoaded } from '/js/excel-import.js';
 
 function cleanReportText(value, { preserveEmphasis = false } = {}) {
   let text = String(value ?? '');
@@ -114,6 +115,7 @@ export async function exportMentorStudentReport(format = 'excel') {
     });
 
     if (format === 'excel') {
+      await ensureXLSXLoaded();
       downloadExcelReport(reportRows, mentors, sortedStudents);
     } else if (format === 'pdf') {
       downloadPdfReport(reportRows, mentors, sortedStudents);
@@ -398,7 +400,7 @@ export async function exportSingleMentorReport(mentorId, format = 'excel') {
     const sanitizeName = (mentor.name || 'Mentor').replace(/[^a-zA-Z0-9_-]/g, '_');
 
     if (format === 'excel') {
-      if (typeof XLSX === 'undefined') return showToast('Excel export library is not loaded', 'error');
+      await ensureXLSXLoaded();
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(reportRows);
       ws['!cols'] = [
@@ -579,6 +581,7 @@ export async function exportMultiClassMentorsReport(selectedClasses = [], format
     }
 
     if (format === 'excel') {
+      await ensureXLSXLoaded();
       downloadMultiClassMentorsExcel(mentorsList, relevantStudents, classSummaries, selectedClasses);
     } else if (format === 'pdf') {
       downloadMultiClassMentorsPdf(mentorsList, relevantStudents, classSummaries, selectedClasses);
