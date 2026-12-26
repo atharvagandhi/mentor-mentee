@@ -139,8 +139,11 @@ export async function openProfileModal() {
   });
   const previousBodyOverflow = document.body.style.overflow;
   document.body.style.overflow = 'hidden';
+  let isClosed = false;
 
   const closeModal = () => {
+    if (isClosed) return;
+    isClosed = true;
     phoneOtp.dispose();
     document.removeEventListener('keydown', onModalKeydown);
     document.body.style.overflow = previousBodyOverflow;
@@ -155,15 +158,15 @@ export async function openProfileModal() {
     }
   };
   document.addEventListener('keydown', onModalKeydown);
-  // Capture close actions at the modal root so nested button styling or other
-  // delegated click handlers cannot swallow them.
-  modal?.addEventListener('click', (event) => {
-    const closeButton = event.target.closest?.('#close-profile-modal-btn, #cancel-profile-modal-btn');
-    if (!closeButton) return;
+  const handleCloseButton = event => {
     event.preventDefault();
     event.stopPropagation();
     closeModal();
-  }, true);
+  };
+  // Bind directly to the controls so their action does not depend on document
+  // delegation or the clicked child element being resolved by a parent handler.
+  modal?.querySelector('#close-profile-modal-btn')?.addEventListener('click', handleCloseButton);
+  modal?.querySelector('#cancel-profile-modal-btn')?.addEventListener('click', handleCloseButton);
   modal?.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });

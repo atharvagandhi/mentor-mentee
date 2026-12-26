@@ -33,9 +33,11 @@
 
 .lumina-voice-panel {
   position: absolute;
-  left: 0;
+  right: 0;
+  left: auto;
   bottom: 60px;
-  width: min(360px, calc(100vw - 32px));
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 24px));
   max-height: min(70vh, 520px);
   overflow-y: auto;
   padding: 16px;
@@ -71,5 +73,12 @@
     bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
   .lumina-voice-launcher { min-height: 44px; padding: 0 14px; }
-  .lumina-voice-panel { bottom: 54px; }
+  .lumina-voice-panel {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-height: min(60vh, 520px);
+  }
 }

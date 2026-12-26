@@ -1,0 +1,93 @@
+%PDF-1.4
+% Lumina role guide
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 2313 >>
+stream
+0.29 0.24 0.78 rg 0 770 612 22 re f
+BT 0.11 0.14 0.23 rg /F2 25 Tf 1 0 0 1 48 728 Tm (Section Head Dashboard Guide) Tj ET
+BT 0.34 0.39 0.49 rg /F1 11 Tf 1 0 0 1 48 706 Tm (Section coordination, staff intake, and escalations) Tj ET
+0.86 0.87 0.92 RG 48 690 m 564 690 l S
+BT 0.29 0.24 0.78 rg /F2 11 Tf 1 0 0 1 48 660 Tm (PURPOSE) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 641 Tm (Use the Section Head dashboard to coordinate the section assigned to your account,) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 626 Tm (manage its staff intake, and review escalated student issues. Your dashboard is scoped) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 611 Tm (to your section.) Tj ET
+BT 0.29 0.24 0.78 rg /F2 11 Tf 1 0 0 1 48 583 Tm (START HERE) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 564 Tm (1. Review the open and resolved issue counts.) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 549 Tm (2. Open View escalations to inspect each assigned issue and its status.) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 534 Tm (3. Use the staff import controls when your section needs to onboard faculty or staff.) Tj ET
+BT 0.29 0.24 0.78 rg /F2 11 Tf 1 0 0 1 48 506 Tm (SECTION STAFF MANAGEMENT) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 487 Tm (Download Template to get the expected CSV columns. Fill the template with the approved) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 472 Tm (staff role, name, email, password setup value, and employee ID when available. Use Bulk) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 457 Tm (Import to select a CSV or Excel file and review the confirmation before submitting.) Tj ET
+BT 0.29 0.24 0.78 rg /F2 11 Tf 1 0 0 1 48 429 Tm (ADMISSIONS SECTIONS) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 410 Tm (For accounts assigned to an admissions section, the dashboard opens the admissions) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 395 Tm (workflow. Use the admissions page controls for that section-s student intake tasks and) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 380 Tm (follow the on-screen field and confirmation prompts.) Tj ET
+0.86 0.87 0.92 RG 48 48 m 564 48 l S
+BT 0.39 0.43 0.52 rg /F2 9 Tf 1 0 0 1 48 30 Tm (LUMINA  |  SECTION HEAD DASHBOARD GUIDE) Tj ET
+BT 0.39 0.43 0.52 rg /F1 9 Tf 1 0 0 1 530 30 Tm (1 / 2) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 2406 >>
+stream
+0.29 0.24 0.78 rg 0 770 612 22 re f
+BT 0.11 0.14 0.23 rg /F2 25 Tf 1 0 0 1 48 728 Tm (Section Head Dashboard Guide) Tj ET
+BT 0.34 0.39 0.49 rg /F1 11 Tf 1 0 0 1 48 706 Tm (Section coordination, staff intake, and escalations) Tj ET
+0.86 0.87 0.92 RG 48 690 m 564 690 l S
+BT 0.29 0.24 0.78 rg /F2 11 Tf 1 0 0 1 48 660 Tm (ISSUE FOLLOW-UP) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 641 Tm (Open each escalation, read its history and current status, and coordinate with the) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 626 Tm (responsible mentor or HOD. Resolve an issue only after the required follow-up is) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 611 Tm (complete. Escalate it onward when it needs a higher-level decision.) Tj ET
+BT 0.29 0.24 0.78 rg /F2 11 Tf 1 0 0 1 48 583 Tm (SUGGESTED REVIEW ROUTINE) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 564 Tm (Daily: check new and unresolved escalations.) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 549 Tm (Before staff import: confirm the section and review the template columns.) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 534 Tm (After import: verify the resulting staff records in the appropriate directory or) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 519 Tm (workflow.) Tj ET
+BT 0.29 0.24 0.78 rg /F2 11 Tf 1 0 0 1 48 491 Tm (PRIVACY AND ACCESS) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 472 Tm (Only import staff authorized for your section. Do not place real passwords in shared) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 457 Tm (files or leave completed import files in public locations. Handle student and staff) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 442 Tm (details only for section responsibilities.) Tj ET
+BT 0.29 0.24 0.78 rg /F2 11 Tf 1 0 0 1 48 414 Tm (WHEN SOMETHING FAILS) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 395 Tm (Check the selected section, required fields, and file format first. If the issue) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 380 Tm (persists, note the page, action, and visible error, then use the Web Issue button. Do) Tj ET
+BT 0.12 0.16 0.25 rg /F1 10 Tf 1 0 0 1 48 365 Tm (not retry an import repeatedly if you are unsure whether it completed.) Tj ET
+0.86 0.87 0.92 RG 48 48 m 564 48 l S
+BT 0.39 0.43 0.52 rg /F2 9 Tf 1 0 0 1 48 30 Tm (LUMINA  |  SECTION HEAD DASHBOARD GUIDE) Tj ET
+BT 0.39 0.43 0.52 rg /F1 9 Tf 1 0 0 1 530 30 Tm (2 / 2) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000029 00000 n 
+0000000078 00000 n 
+0000000141 00000 n 
+0000000211 00000 n 
+0000000286 00000 n 
+0000002650 00000 n 
+0000002786 00000 n 
+0000005243 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+5379
+%%EOF

@@ -13,9 +13,9 @@ export function createHeader(title, user, notificationCount = 0) {
   const pdfMap = {
     'ADMIN': '/docs/pdf/Lumina_Admin_Guide.pdf',
     'HOD': '/docs/pdf/Lumina_HOD_Guide.pdf',
-    'DEAN': null,
-    'SECTION': null,
-    'SECTION_HEAD': null,
+    'DEAN': '/docs/pdf/Lumina_Dean_Guide.pdf',
+    'SECTION': '/docs/pdf/Lumina_Section_Head_Guide.pdf',
+    'SECTION_HEAD': '/docs/pdf/Lumina_Section_Head_Guide.pdf',
     'MENTOR': '/docs/pdf/Lumina_Mentor_Guide.pdf',
     'FACULTY': '/docs/pdf/Lumina_Mentor_Guide.pdf',
     'STUDENT': '/docs/pdf/Lumina_Student_Mentee_Guide.pdf'

@@ -139,7 +139,7 @@ document.body.addEventListener('click', async (e) => {
   if (profileItem) {
     e.preventDefault();
     try {
-      const { openProfileModal } = await import('/js/components/profile-modal.js?v=2');
+      const { openProfileModal } = await import('/js/components/profile-modal.js?v=3');
       openProfileModal();
     } catch (err) {
       console.error('Failed to open profile modal:', err);
