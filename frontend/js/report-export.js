@@ -952,6 +952,8 @@ export async function exportMeetingSessionReport(meeting) {
     return '';
   };
 
+  const meetingDescription = getValidFirst(rpt.description, ai.description, meeting.description);
+
   const rawExtractedSentences = getValidFirst(
     rpt.extractedSentences,
     ai.extractedSentences,
@@ -1173,6 +1175,7 @@ export async function exportMeetingSessionReport(meeting) {
 
       <table class="info-table">
         <tr><td>Meeting Topic / Agenda</td><td><strong>${escapeHtml(topic)}</strong></td></tr>
+        ${meetingDescription ? `<tr><td>Meeting Description / Purpose</td><td>${escapeHtml(meetingDescription)}</td></tr>` : ''}
         <tr><td>Date of Meeting</td><td>${escapeHtml(formattedDate)}</td></tr>
         <tr><td>Time of Meeting</td><td>${escapeHtml(time)}</td></tr>
         <tr><td>Department</td><td>${escapeHtml(dept)}</td></tr>
