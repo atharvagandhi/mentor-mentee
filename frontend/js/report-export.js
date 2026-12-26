@@ -896,10 +896,23 @@ function openPrintableMultiClassMentorsWindow(mentorsList, relevantStudents, cla
  * Export a meeting and attendance record for printing or saving as PDF.
  * @param {object} meeting - Meeting data object
  */
-export function exportMeetingSessionReport(meeting) {
+export async function exportMeetingSessionReport(meeting) {
   if (!meeting) {
     showToast('Meeting data not found', 'error');
     return;
+  }
+
+  // Use server-recorded per-account join/leave sessions, which may have changed
+  // since the dashboard or meeting room loaded its original meeting snapshot.
+  if (meeting.id) {
+    try {
+      const latestMeeting = await MeetingService.get(meeting.id);
+      if (Array.isArray(latestMeeting?.attendees)) {
+        meeting = { ...meeting, attendees: latestMeeting.attendees };
+      }
+    } catch (error) {
+      console.warn('Could not refresh digital meeting attendance for report:', error);
+    }
   }
 
   // Prioritize report data saved directly inside the meeting room or extracted by AI
