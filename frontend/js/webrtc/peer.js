@@ -19,6 +19,9 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     let makingOffer = false;
     let ignoreOffer = false;
     let isSettingRemoteAnswerPending = false;
+    let pendingRenegotiation = false;
+    let lastOfferAt = 0;
+    let rapidOfferCount = 0;
     let signalChain = Promise.resolve();
     const processedDescriptions = new Set();
     const polite = String(signaling.selfId || '') > String(remoteId || '');
@@ -105,11 +108,46 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         if (onTrackCallback) onTrackCallback(stream);
     };
 
-    async function createOffer(options = undefined) {
+    function flushPendingRenegotiation() {
+        if (!pendingRenegotiation) return;
         if (pc.signalingState !== 'stable' || makingOffer || pc.connectionState === 'closed') return;
+        pendingRenegotiation = false;
+        createOffer();
+    }
+
+    pc.onsignalingstatechange = () => {
+        if (pc.signalingState === 'stable') {
+            flushPendingRenegotiation();
+        }
+    };
+
+    async function createOffer(options = undefined) {
+        if (pc.connectionState === 'closed') return;
+        if (pc.signalingState !== 'stable' || makingOffer) {
+            if (!options?.iceRestart) pendingRenegotiation = true;
+            return;
+        }
+        const now = Date.now();
+        // Guard against accidental negotiation storms / Firestore POST floods.
+        if (!options?.iceRestart && now - lastOfferAt < 1000) {
+            rapidOfferCount += 1;
+            if (rapidOfferCount >= 4) {
+                console.warn(`[WebRTC] Throttled rapid renegotiation with peer ${remoteId}.`);
+                return;
+            }
+            if (!pendingRenegotiation) {
+                pendingRenegotiation = true;
+                setTimeout(() => flushPendingRenegotiation(), 1000 - (now - lastOfferAt) + 50);
+            }
+            return;
+        }
+        rapidOfferCount = 0;
+        lastOfferAt = now;
         try {
             makingOffer = true;
-            await pc.setLocalDescription(await pc.createOffer(options));
+            const offer = await pc.createOffer(options);
+            await pc.setLocalDescription(offer);
+            console.info(`[WebRTC] Sending ${options?.iceRestart ? 'ICE-restart ' : ''}offer to peer ${remoteId}.`);
             const sent = await signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
             if (!sent) throw new Error('Offer could not be sent to the peer. Check meeting signaling permissions and connectivity.');
         } catch (e) {
@@ -119,9 +157,13 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         }
     }
 
-    pc.onnegotiationneeded = () => {
-        createOffer();
-    };
+    // Do NOT trigger createOffer() automatically from pc.onnegotiationneeded.
+    // On multi-peer/Firestore signaling, both sides firing negotiationneeded after
+    // addTrack()/answer() causes an infinite offer/answer/ICE-gathering loop.
+    // Offers are sent explicitly by:
+    //   1. the newly joining peer (meeting-room.js createPeer with offer=true),
+    //   2. addOrReplaceTrack() when a brand-new media track is added later,
+    //   3. restartIce() on ICE failure/disconnect.
 
     async function addOrReplaceTrack(track, stream) {
         if (!track) return;
@@ -132,9 +174,12 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         }
         const trackStream = stream?.getTracks?.().includes(track) ? stream : new MediaStream([track]);
         pc.addTrack(track, trackStream);
-        // addTrack raises negotiationneeded. The handler above creates the
-        // required offer so permission retries and late screen/camera starts
-        // become visible to the remote peer.
+        // Explicitly renegotiate once for this newly added track.
+        if (pc.signalingState === 'stable' && !makingOffer) {
+            await createOffer();
+        } else {
+            pendingRenegotiation = true;
+        }
     }
 
     async function addCandidateSafely(candidateData) {
@@ -207,7 +252,7 @@ export function createPeerConnection(signaling, localStream, remoteId) {
                         throw error;
                     }
                     processedDescriptions.add(descriptionKey);
-                    if (processedDescriptions.size > 12) {
+                    if (processedDescriptions.size > 50) {
                         processedDescriptions.delete(processedDescriptions.values().next().value);
                     }
                 } finally {
@@ -223,6 +268,7 @@ export function createPeerConnection(signaling, localStream, remoteId) {
                 }
                 if (signal.description.type === 'offer') {
                     await pc.setLocalDescription(await pc.createAnswer());
+                    console.info(`[WebRTC] Sending answer to peer ${remoteId}.`);
                     const sent = await signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
                     if (!sent) throw new Error('Answer could not be sent to the peer. Check meeting signaling permissions and connectivity.');
                 }
