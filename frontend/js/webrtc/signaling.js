@@ -10,6 +10,7 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
     let connected = false;
     let intentionalClose = false;
     let selfId = Math.random().toString(36).substring(2, 10);
+    const pendingPeerSignals = [];
     let unsubscribes = [];
     let myPresenceRef = null;
     let pruneInterval = null;
@@ -69,7 +70,7 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
                     if (isHost) {
                         myPresenceRef = doc(sigRef, `presence_${selfId}`);
                         setDoc(myPresenceRef, { type: 'presence', id: selfId, userId: myUserId, name: user?.name || 'Participant', isHost: true }).then(() => {
-                            connected = true;
+                            markConnected();
                             if (pruneInterval) clearInterval(pruneInterval);
                             pruneInterval = setInterval(pruneStaleSignals, 45000);
                             emit('joined', { id: selfId, peers });
@@ -177,7 +178,7 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
                 const sigRef = collection(db, 'meetings', meetingId, 'signaling');
                 myPresenceRef = doc(sigRef, `presence_${selfId}`);
                 await setDoc(myPresenceRef, { type: 'presence', id: selfId, name: user?.name || 'Participant', isHost: false });
-                connected = true;
+                markConnected();
                 const presenceDocs = await getDocs(query(sigRef, where('type', '==', 'presence')));
                 const peers = presenceDocs.docs.map(d => d.data()).filter(d => d.id !== selfId);
                 emit('joined', { id: selfId, peers });
@@ -220,9 +221,16 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
 
     async function sendSignal(to, signal) {
         if (!connected) {
-            console.error('[WebRTC] Signal was not sent because the meeting signaling session is not connected.');
-            return false;
+            if (intentionalClose) return false;
+            // Offers and ICE candidates can arrive just before room admission
+            // finishes. Hold them until the participant presence is active.
+            pendingPeerSignals.push({ to, signal });
+            return true;
         }
+        return persistPeerSignal(to, signal);
+    }
+
+    async function persistPeerSignal(to, signal) {
         try {
             await addDoc(collection(db, 'meetings', meetingId, 'signaling'), {
                 type: 'signal', from: selfId, to, name: user?.name, signal, createdAt: Date.now()
@@ -231,6 +239,18 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
         } catch(e) {
             console.error('[WebRTC] Firestore rejected a meeting signal:', e?.code || e?.message || 'unknown error');
             return false;
+        }
+    }
+
+    function markConnected() {
+        connected = true;
+        flushPeerSignals();
+    }
+
+    async function flushPeerSignals() {
+        while (connected && !intentionalClose && pendingPeerSignals.length) {
+            const { to, signal } = pendingPeerSignals.shift();
+            if (!await persistPeerSignal(to, signal)) break;
         }
     }
 
@@ -471,6 +491,7 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
     async function disconnect() {
         if (intentionalClose) return;
         intentionalClose = true;
+        pendingPeerSignals.length = 0;
         if (pruneInterval) clearInterval(pruneInterval);
         unsubscribes.forEach(unsub => unsub());
         if (myPresenceRef) {
