@@ -7,8 +7,6 @@
 import { onAuthChange, getCurrentUser, fetchUserProfile, getUserProfile } from './auth.js';
 import { initNotificationListener, stopNotificationListener, renderNotifications } from './notifications.js?v=2';
 import { openWebIssueModal } from './components/web-issue-modal.js';
-import { initAIAssistant, aiAssistantWidget } from './components/ai-assistant-widget.js?v=24';
-import { initVoiceAssistant } from './components/voice-assistant.js?v=4';
 import { onLanguageChange } from './i18n.js';
 import { escapeHtml } from './utils.js';
 
@@ -88,6 +86,46 @@ export function getCurrentRoute() {
 
 let currentModule = null;
 let authEnhancementsStarted = false;
+let aiAssistantWidget = null;
+let aiAssistantModulePromise = null;
+let voiceAssistantModulePromise = null;
+
+function startAIAssistant() {
+  if (!aiAssistantModulePromise) {
+    aiAssistantModulePromise = import('./components/ai-assistant-widget.js?v=24')
+      .then(module => {
+        aiAssistantWidget = module.aiAssistantWidget;
+        return module;
+      })
+      .catch(error => {
+        aiAssistantModulePromise = null;
+        console.warn('AI assistant could not be loaded:', error);
+        return null;
+      });
+  }
+  return aiAssistantModulePromise.then(module => {
+    module?.initAIAssistant();
+    return module;
+  });
+}
+
+function startVoiceAssistant() {
+  if (!voiceAssistantModulePromise) {
+    voiceAssistantModulePromise = import('./components/voice-assistant.js?v=4')
+      .then(module => {
+        return module;
+      })
+      .catch(error => {
+        voiceAssistantModulePromise = null;
+        console.warn('Voice assistant could not be loaded:', error);
+        return null;
+      });
+  }
+  return voiceAssistantModulePromise.then(module => {
+    module?.initVoiceAssistant();
+    return module;
+  });
+}
 
 async function handleRoute() {
   let path = getCurrentRoute();
@@ -152,7 +190,6 @@ async function handleRoute() {
     // has verified the account's trusted claims.
     if (!authEnhancementsStarted) {
       initNotificationListener();
-      initAIAssistant();
       authEnhancementsStarted = true;
     }
 
@@ -256,11 +293,11 @@ async function handleRoute() {
         import('./api.js')
           .then(({ api }) => api.post('/security/page-view', { path }))
           .catch(() => {});
-        initAIAssistant();
-        initVoiceAssistant();
+        startAIAssistant();
+        startVoiceAssistant();
       } else {
-        aiAssistantWidget.unmount();
-        initVoiceAssistant();
+        aiAssistantWidget?.unmount();
+        startVoiceAssistant();
       }
     } else {
       throw new Error(`Module ${modulePath} does not export a render function`);
@@ -307,7 +344,7 @@ let isInitialLoad = true;
 onAuthChange((user) => {
     if (!user) {
         stopNotificationListener();
-        aiAssistantWidget.unmount();
+        aiAssistantWidget?.unmount();
         authEnhancementsStarted = false;
     }
 
@@ -332,8 +369,7 @@ document.addEventListener('click', (e) => {
 
     if (e.target.closest('#global-ai-copilot-btn')) {
         e.preventDefault();
-        initAIAssistant();
-        aiAssistantWidget.toggleWindow(true);
+        startAIAssistant().then(module => module?.aiAssistantWidget.toggleWindow(true));
     }
 
     if (e.target.closest('#global-web-issue-btn')) {
