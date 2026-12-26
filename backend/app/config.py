@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     GOOGLE_SERVICE_ACCOUNT_PATH: str = ''
     GROQ_API_KEY: str = ''
     GEMINI_API_KEY: str = ''
+    NVIDIA_API_KEY: str = ''
     # Optional coturn-compatible REST credentials for WebRTC relay fallback.
     TURN_URLS: str = ''
     TURN_SHARED_SECRET: str = ''

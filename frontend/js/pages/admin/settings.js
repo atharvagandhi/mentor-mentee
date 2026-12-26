@@ -113,13 +113,13 @@ export async function render(container) {
               <button class="btn btn-primary" id="btn-save-settings">Save Settings</button>
             </div>
 
-            <!-- Lumina AI Academic Copilot Configuration (Gemini & Groq) -->
+            <!-- Lumina AI Academic Copilot Configuration (NVIDIA, Gemini & Groq) -->
             <div class="card" style="padding:24px;border-color:rgba(124,58,237,0.3);background:linear-gradient(180deg, rgba(124,58,237,0.04) 0%, var(--bg-card) 100%);">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
                 <div>
                   <h3 style="font-size:1.05rem;font-weight:700;margin:0;display:flex;align-items:center;gap:8px;color:var(--text-primary);">
                     <i class="ph-bold ph-sparkle" style="color:#c084fc;"></i> Lumina AI Academic Copilot Settings
-                    <span class="badge badge-accent" style="font-size:0.7rem;padding:2px 8px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;">GEMINI 3.5 ACTIVE</span>
+                    <span class="badge badge-accent" style="font-size:0.7rem;padding:2px 8px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;">NVIDIA PRIMARY</span>
                   </h3>
                   <p style="color:var(--text-secondary);font-size:0.82rem;margin-top:4px;line-height:1.5;">
                     AI requests use the authenticated backend. Provider keys are configured in server environment settings and are never stored in this browser.
@@ -130,27 +130,23 @@ export async function render(container) {
                 </div>
               </div>
 
-              <!-- Gemini Primary Engine -->
+              <!-- NVIDIA Primary Engine -->
               <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:16px;">
                 <div class="form-group">
-                  <label class="form-label" style="font-weight:600;">Active Gemini Model (Primary)</label>
-                  <select id="setting-gemini-model" class="form-select">
-                    <option value="gemini-3.8-flash" ${AIService.getGeminiModel()==='gemini-3.8-flash'?'selected':''}>Gemini 3.8 Flash (Recommended)</option>
-                    <option value="gemini-3.5-flash-lite" ${AIService.getGeminiModel()==='gemini-3.5-flash-lite'?'selected':''}>Gemini 3.5 Flash Lite (Ultra-fast response time)</option>
-                    <option value="gemini-3.5-flash" ${AIService.getGeminiModel()==='gemini-3.5-flash'?'selected':''}>Gemini 3.5 Flash</option>
-                  </select>
-                  <p style="font-size:0.76rem;color:var(--text-muted);margin-top:4px;">Google Generative AI multimodal copilot engine</p>
+                  <label class="form-label" style="font-weight:600;">Primary AI Model</label>
+                  <input class="form-input" value="NVIDIA Nemotron 3 Ultra" readonly>
+                  <p style="font-size:0.76rem;color:var(--text-muted);margin-top:4px;">NVIDIA is tried first; Gemini and Groq are server-side fallbacks.</p>
                 </div>
 
                 <div class="form-group" style="align-self:center;">
-                  <p style="font-size:0.82rem;color:var(--text-secondary);">Gemini credentials are held by the backend and are not available to browser code.</p>
+                  <p style="font-size:0.82rem;color:var(--text-secondary);">NVIDIA and Gemini credentials are held by the backend and are not available to browser code.</p>
                 </div>
               </div>
 
               <!-- Groq Secondary Failover -->
               <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:16px;padding-top:12px;border-top:1px dashed rgba(255,255,255,0.08);">
                 <div class="form-group">
-                  <label class="form-label" style="font-weight:600;">Groq Fallback Model</label>
+                  <label class="form-label" style="font-weight:600;">Groq Final Fallback Model</label>
                   <select id="setting-ai-model" class="form-select">
                     <option value="openai/gpt-oss-120b" ${AIService.getModel()==='openai/gpt-oss-120b'?'selected':''}>GPT OSS 120B (High reasoning fallback)</option>
                     <option value="openai/gpt-oss-20b" ${AIService.getModel()==='openai/gpt-oss-20b'?'selected':''}>GPT OSS 20B (Ultra-fast fallback)</option>
@@ -421,13 +417,10 @@ export async function render(container) {
 
   // AI provider keys remain server-side; the browser stores model preferences only.
   document.getElementById('btn-save-ai-settings')?.addEventListener('click', () => {
-    const geminiModel = document.getElementById('setting-gemini-model')?.value;
-    if (geminiModel) AIService.setGeminiModel(geminiModel);
-
     const groqModel = document.getElementById('setting-ai-model')?.value;
     if (groqModel) AIService.setModel(groqModel);
 
-    showToast('✨ Lumina Gemini AI Copilot settings updated successfully!', 'success');
+    showToast('✨ Lumina AI Copilot settings updated successfully!', 'success');
   });
 
   document.getElementById('btn-test-ai-connection')?.addEventListener('click', async () => {
@@ -438,14 +431,14 @@ export async function render(container) {
 
     try {
       const response = await AIService.chat({
-        messages: [{ role: 'user', content: 'Reply in one short sentence: Gemini AI connection verified!' }],
+        messages: [{ role: 'user', content: 'Reply in one short sentence: AI connection verified!' }],
         temperature: 0.1,
         maxTokens: 50
       });
       if (testStatus) {
         testStatus.innerHTML = `<span style="color:var(--success);">✅ Connected to <strong>${escapeHtml(response.model)}</strong>! (${escapeHtml(response.content.trim())})</span>`;
       }
-      showToast('Gemini AI Connection Verified!', 'success');
+      showToast('AI Connection Verified!', 'success');
     } catch (err) {
       console.error('AI Test Error:', err);
       if (testStatus) {

@@ -18,7 +18,3 @@ export const STUN_SERVERS = {
 export const GROQ_CONFIG = {
   defaultModel: "qwen/qwen3.8-27b"
 };
-
-export const GEMINI_CONFIG = {
-  defaultModel: 'gemini-3.8-flash'
-};

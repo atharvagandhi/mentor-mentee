@@ -578,14 +578,26 @@ export async function render(container) {
             aiNotes: privateNotesResult?.aiNotes || m.aiNotes || {}
           };
           const studentProfile = students.find(s => s.id === m.studentId) || {};
-          const hasValidIssues = meetingData.report?.issuesDiscussed && meetingData.report.issuesDiscussed.trim().length > 4 && !/^(n|na|nil|none)$/i.test(meetingData.report.issuesDiscussed.trim());
-          const report = hasValidIssues
+          const hasCurrentIssueSummary = Number(meetingData.report?.analysisVersion) >= 2
+            && meetingData.report?.issuesDiscussed
+            && meetingData.report.issuesDiscussed.trim().length > 4
+            && !/^(n|na|nil|none)$/i.test(meetingData.report.issuesDiscussed.trim());
+          let reportTranscript = meetingData.report?.transcript || meetingData.aiNotes?.transcript || '';
+          if (!hasCurrentIssueSummary && recordingResult?.hasRecording) {
+            try {
+              const storedTranscript = await MeetingService.transcribeStoredRecording(m.id);
+              if (storedTranscript?.text?.trim()) reportTranscript = storedTranscript.text.trim();
+            } catch (transcriptionError) {
+              console.warn('Could not refresh the report transcript from its stored recording:', transcriptionError.message);
+            }
+          }
+          const report = hasCurrentIssueSummary
             ? meetingData.report
             : await AIService.generateMentorMeetingReport({
                 meeting: meetingData,
                 studentName: m.studentName || studentProfile.name || '',
                 studentProfile,
-                transcript: meetingData.report?.transcript || '',
+                transcript: reportTranscript,
                 notes: m.notes?.issuesDiscussed || m.notes?.summary || m.description || ''
               });
 
@@ -723,8 +735,9 @@ export async function render(container) {
 
             const updatedReport = {
               ...(meetingData.report || {}),
+              analysisVersion: 2,
               issuesDiscussed,
-              transcript: meetingData.report?.transcript || '',
+              transcript: reportTranscript,
               extractedSentences: meetingData.report?.extractedSentences || '',
               actionItems,
               remarks,
@@ -738,6 +751,7 @@ export async function render(container) {
             const updatedAiNotes = {
               ...(meetingData.aiNotes || {}),
               topic: m.type || m.description || 'Mentorship Session',
+              transcript: reportTranscript,
               issuesDiscussed,
               actionItems: taskLines.length > 0 ? taskLines : (actionItems ? [actionItems] : []),
               riskLevel,

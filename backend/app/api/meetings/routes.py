@@ -7,6 +7,8 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Request
 from fastapi.responses import FileResponse
 from app.core.dependencies import get_current_user
+from app.core.rate_limit import enforce_rate_limit
+from app.api.ai.routes import transcribe_audio_bytes
 from app.services.meeting_service import MeetingService
 from app.services.drive_service import DriveService
 from app.repositories.meeting_repository import MeetingRepository
@@ -21,6 +23,7 @@ from firebase_admin import firestore as admin_firestore
 from uuid import uuid4
 
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
+MAX_MEETING_TRANSCRIPTION_BYTES = 25 * 1024 * 1024
 
 
 @router.get("/ice-servers")
@@ -553,6 +556,59 @@ def get_meeting_recording(meeting_id: str, user = Depends(get_current_user)):
         "duration": meeting.get("recordingDuration", 0),
         "uploadedAt": meeting.get("recordingUploadedAt")
     }
+
+
+@router.post("/{meeting_id}/recording/transcript")
+async def transcribe_stored_meeting_recording(meeting_id: str, user=Depends(get_current_user)):
+    """Transcribe the authorized recording already stored for this meeting."""
+    enforce_rate_limit(
+        "ai", user["uid"], "meeting_recording_transcribe", 4, 60,
+        "Recording transcription limit reached. Try again shortly.",
+    )
+    repo = MeetingRepository()
+    meeting = repo.get_by_id(meeting_id)
+    if not meeting:
+        raise NotFoundException("Meeting not found")
+    if not _can_access_meeting(user, meeting):
+        raise ForbiddenException("You do not have permission to transcribe this recording")
+    if not meeting.get("hasRecording"):
+        raise NotFoundException("No stored recording is available for this meeting")
+
+    storage = meeting.get("recordingStorage")
+    file_id = str(meeting.get("recordingDriveId") or "")
+    filename = str(meeting.get("recordingFileName") or "meeting_recording.webm")
+    mime_type = str(meeting.get("recordingMimeType") or "audio/webm").split(";")[0].lower()
+    if mime_type == "video/webm":
+        mime_type = "audio/webm"
+    elif mime_type == "video/mp4":
+        mime_type = "audio/mp4"
+    if mime_type not in {"audio/webm", "audio/ogg", "audio/mp4", "audio/wav", "audio/mpeg"}:
+        raise HTTPException(status_code=415, detail="Stored recording does not use a supported audio format")
+
+    try:
+        if storage == "local_storage":
+            if not file_id or os.path.basename(file_id) != file_id or any(
+                char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for char in file_id
+            ):
+                raise NotFoundException("Recording file not found")
+            recording_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "static", "recordings"))
+            file_path = os.path.abspath(os.path.join(recording_dir, file_id))
+            if not file_path.startswith(recording_dir + os.sep) or not os.path.isfile(file_path):
+                raise NotFoundException("Recording file not found")
+            with open(file_path, "rb") as recording_file:
+                audio = recording_file.read(MAX_MEETING_TRANSCRIPTION_BYTES + 1)
+        else:
+            audio = await DriveService().download_recording(file_id)
+    except ValueError as error:
+        raise HTTPException(status_code=413, detail="Stored recording exceeds the current transcription size limit") from error
+    except RuntimeError as error:
+        raise ServiceUnavailableException("Stored meeting recording could not be retrieved") from error
+
+    if not audio:
+        raise NotFoundException("Stored meeting recording is empty")
+    if len(audio) > MAX_MEETING_TRANSCRIPTION_BYTES:
+        raise HTTPException(status_code=413, detail="Stored recording exceeds the current transcription size limit")
+    return await transcribe_audio_bytes(audio, filename, mime_type)
 
 
 @router.get("/{meeting_id}/recording/content")

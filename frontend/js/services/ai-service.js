@@ -4,14 +4,13 @@
  * Includes fallback platform knowledge base, context injection, and specialized academic accelerators.
  */
 
-import { GROQ_CONFIG, GEMINI_CONFIG, API_BASE_URL } from '/js/config.js';
+import { GROQ_CONFIG, API_BASE_URL } from '/js/config.js';
 import { getUserProfile, getIdToken } from '/js/auth.js';
 import { api } from '/js/api.js';
 
 class AIServiceClass {
   constructor() {
     this.customModel = null;
-    this.customGeminiModel = null;
     if (typeof document !== 'undefined') {
       document.addEventListener('click', async (event) => {
         const button = event.target.closest?.('.ai-copy-btn[data-copy-code]');
@@ -33,24 +32,6 @@ class AIServiceClass {
       // now belong in backend environment variables only.
       localStorage.removeItem('lumina_gemini_api_key');
       localStorage.removeItem('lumina_groq_api_key');
-    }
-  }
-
-  getGeminiModel() {
-    return this.customGeminiModel 
-      || (typeof localStorage !== 'undefined' && localStorage.getItem('lumina_gemini_model')) 
-      || GEMINI_CONFIG.defaultModel 
-      || 'gemini-3.5-flash';
-  }
-
-  setGeminiModel(model) {
-    this.customGeminiModel = model;
-    if (typeof localStorage !== 'undefined') {
-      if (model) {
-        localStorage.setItem('lumina_gemini_model', model);
-      } else {
-        localStorage.removeItem('lumina_gemini_model');
-      }
     }
   }
 
@@ -160,7 +141,6 @@ STRICT SUPER-PROMPTER OUTPUT RULES:
       return await api.post('/api/ai/chat', {
         messages: fullMessages,
         groqModel: this.getModel(),
-        geminiModel: this.getGeminiModel(),
         temperature,
         maxTokens
       });
@@ -358,15 +338,60 @@ Admins and HODs can allocate mentors through two methods:
    * to auto-generate structured meeting report fields.
    */
   async extractMeetingInsights({ transcript = '', chatMessages = '', notes = '', meetingTopic = '', meetingDescription = '', studentName = '', department = '', attendees = [] }) {
-    // Keep the model input bounded while sampling the entire meeting, so long
-    // sessions do not silently become opening-only reports.
-    transcript = this._meetingTranscriptExcerpt(transcript, 8000);
+    const transcriptChunks = this._splitMeetingTranscript(transcript);
+    const segments = transcriptChunks.length ? transcriptChunks : [''];
+    const segmentInsights = [];
+    for (let index = 0; index < segments.length; index++) {
+      segmentInsights.push(await this._extractMeetingInsightSegment({
+        transcript: segments[index],
+        chatMessages: index === 0 ? chatMessages : '',
+        notes: index === 0 ? notes : '',
+        meetingTopic,
+        meetingDescription,
+        studentName,
+        department,
+        attendees,
+        segmentIndex: index,
+        segmentCount: segments.length
+      }));
+    }
+    return this._mergeMeetingInsights(segmentInsights, meetingTopic, meetingDescription);
+  }
+
+  _splitMeetingTranscript(transcript = '', maxChars = 6000) {
+    const text = String(transcript || '').trim();
+    if (!text) return [];
+    const chunks = [];
+    let current = '';
+    const addPart = part => {
+      let remaining = part;
+      while (remaining.length > maxChars) {
+        let splitAt = remaining.lastIndexOf(' ', maxChars);
+        if (splitAt < Math.floor(maxChars * 0.6)) splitAt = maxChars;
+        const section = remaining.slice(0, splitAt);
+        if (current) chunks.push(current);
+        chunks.push(section);
+        current = '';
+        remaining = remaining.slice(splitAt);
+      }
+      if (current.length + remaining.length > maxChars) {
+        chunks.push(current);
+        current = '';
+      }
+      current += remaining;
+    };
+    for (const line of text.split(/(?<=\n)/)) addPart(line);
+    if (current) chunks.push(current);
+    return chunks;
+  }
+
+  async _extractMeetingInsightSegment({ transcript, chatMessages, notes, meetingTopic, meetingDescription, studentName, department, attendees, segmentIndex, segmentCount }) {
     const attendeeStr = attendees.length > 0
       ? attendees.map((a, i) => `${i + 1}. ${a.name || 'Unknown'}${a.enrollment ? ' (' + a.enrollment + ')' : ''}`).join('\n')
       : (studentName ? `1. ${studentName}` : 'No attendee list available');
 
     const prompt = `You are Lumina AI, an expert academic and mentorship intelligence analyst for MIT-ADT University.
-Analyze the supplied transcript, room chat, and faculty notes and prepare a concise review draft.
+Analyze transcript section ${segmentIndex + 1} of ${segmentCount}, plus any supplied room chat and faculty notes. Extract only concrete reportable issues and explicit actions. This is a section of a longer meeting; do not treat the section's position as the meeting's conclusion.
 
 --- SESSION CONTEXT ---
 Topic / Meeting Type: ${meetingTopic || 'Mentorship Session'}
@@ -387,6 +412,7 @@ ${notes || '(No manual notes)'}
 
 --- EXTRACTION RULES ---
 1. Use only facts explicitly present in the supplied transcript, chat, or faculty notes. Do not infer concerns, attendance, grades, compliance, emotions, or outcomes.
+1a. Summarize the actual problems or concerns as concise issue statements. Do not copy ordinary greetings, explanations, or the full conversation into Issues Discussed.
 2. Do not invent agreed actions, assigned tasks, deadlines, recommendations, or follow-up dates. If none are recorded, write "Not recorded."
 3. Confidential observations may only restate explicit faculty notes. Never infer a student's mental or emotional state from a transcript.
 4. Set risk to HIGH, MEDIUM, or LOW only when that rating is explicitly stated with supporting information in the supplied content. Otherwise use NOT_ASSESSED. Do not recommend escalation unless the source explicitly records it.
@@ -423,6 +449,9 @@ ${notes || '(No manual notes)'}
         temperature: 0.15,
         maxTokens: 2500
       });
+      if (res.model === 'lumina-offline-engine') {
+        return this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic, meetingDescription, studentName });
+      }
       return this._parseExtractedInsights(res.content);
     } catch (e) {
       console.warn('AI extractMeetingInsights fallback:', e);
@@ -430,18 +459,42 @@ ${notes || '(No manual notes)'}
     }
   }
 
-  _meetingTranscriptExcerpt(transcript = '', maxChars = 8000) {
-    const text = String(transcript || '').trim();
-    if (text.length <= maxChars) return text;
-
-    const marker = '\n[… transcript sampled across the full meeting …]\n';
-    const sectionBudget = Math.floor((maxChars - marker.length) / 5);
-    const anchors = [0, 0.25, 0.5, 0.75, 1];
-    const sections = anchors.map(position => {
-      const start = Math.min(Math.max(0, Math.floor(position * (text.length - sectionBudget))), text.length - sectionBudget);
-      return text.slice(start, start + sectionBudget);
-    });
-    return sections.join(marker).slice(0, maxChars);
+  _mergeMeetingInsights(parts = [], meetingTopic = '', meetingDescription = '') {
+    const usable = value => typeof value === 'string' && value.trim() && !/^(?:not recorded|none|n\/a|nil)\.?$/i.test(value.trim());
+    const uniqueLines = values => {
+      const seen = new Set();
+      return values.flatMap(value => String(value || '').split('\n'))
+        .map(line => line.replace(/^\s*[•*-]\s*/, '').trim())
+        .filter(line => {
+          if (!line || /^(?:not recorded|none|n\/a|nil)\.?$/i.test(line)) return false;
+          const key = line.toLocaleLowerCase().replace(/\s+/g, ' ');
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+    };
+    const issues = uniqueLines(parts.map(part => part.issuesDiscussed));
+    const actions = uniqueLines(parts.map(part => part.actionItems));
+    const remarks = uniqueLines(parts.map(part => part.remarks));
+    const confidential = uniqueLines(parts.map(part => part.confidentialObservations));
+    const tasks = uniqueLines(parts.flatMap(part => part.tasks || []));
+    const signals = uniqueLines(parts.flatMap(part => part.riskSignals || []));
+    const riskOrder = ['NOT_ASSESSED', 'LOW', 'MEDIUM', 'HIGH'];
+    const riskLevel = parts.map(part => String(part.riskLevel || 'NOT_ASSESSED').toUpperCase())
+      .filter(level => riskOrder.includes(level))
+      .sort((a, b) => riskOrder.indexOf(b) - riskOrder.indexOf(a))[0] || 'NOT_ASSESSED';
+    return {
+      topic: parts.map(part => part.topic).find(usable) || meetingTopic || 'Mentorship Session',
+      description: parts.map(part => part.description).find(usable) || meetingDescription || '',
+      issuesDiscussed: issues.length ? issues.map(line => `• ${line}`).join('\n') : 'Not recorded.',
+      actionItems: actions.length ? actions.map(line => `• ${line}`).join('\n') : 'Not recorded.',
+      tasks,
+      confidentialObservations: confidential.length ? confidential.map(line => `• ${line}`).join('\n') : '',
+      remarks: remarks.length ? remarks.map(line => `• ${line}`).join('\n') : '',
+      riskLevel,
+      riskSignals: signals,
+      requiresEscalation: parts.some(part => part.requiresEscalation === true)
+    };
   }
 
   /**
@@ -631,17 +684,12 @@ ${notes || '(No manual notes)'}
         && !/^\[… transcript sampled across the full meeting …\]$/.test(l)
         && !/^(?:hello|hi|hey|yes|no|ok(?:ay)?|thank(?:s| you)?|sir|bye)[.!?,\s]*$/i.test(l));
 
-    const representativeLines = cleanLines.length <= 10
-      ? cleanLines
-      : Array.from({ length: 10 }, (_, index) => cleanLines[Math.round(index * (cleanLines.length - 1) / 9)])
-        .filter((line, index, lines) => index === 0 || line !== lines[index - 1]);
-
-    let issuesList = [];
-    if (representativeLines.length > 0) {
-      issuesList = representativeLines.map(l => `• ${l}`);
-    } else {
-      issuesList = ['• No discussion details were recorded.'];
-    }
+    const issueCue = /\b(?:problem|issue|concern|challenge|difficulty|difficulties|struggl\w*|trouble|unable|cannot|can't|missed|backlog\w*|low attendance|failed|delay\w*|overdue|pending|lack of|not able to|needs? help|falling behind)\b/i;
+    const explicitIssueLines = cleanLines.filter(line => issueCue.test(line));
+    const issueLines = [...new Set(explicitIssueLines)].slice(0, 12);
+    const issuesList = issueLines.length
+      ? issueLines.map(line => `• ${line}`)
+      : ['Not recorded.'];
 
     const remarks = allText
       ? 'AI-assisted draft based on the captured session content. Review before sharing.'
@@ -668,58 +716,18 @@ ${notes || '(No manual notes)'}
     const topic = meeting.type || meeting.description || 'Mentorship Session';
     const meetingDescription = meeting.description || '';
     const dept = meeting.department || studentProfile.department || 'Not recorded';
-
-    const prompt = `You are Lumina AI, preparing a mentorship session report draft for human review.
-Session Topic: ${topic}
-Meeting Description / Purpose: ${meetingDescription || 'Not recorded'}
-Student: ${studentName || meeting.studentName || 'Mentee'}
-Department: ${dept}
-CGPA: ${studentProfile.cgpa || meeting.studentCGPA || 'N/A'} | Attendance: ${studentProfile.attendance || meeting.studentAttendance || 'N/A'}% | Current Risk: ${studentProfile.riskLevel || meeting.riskLevel || 'N/A'}
-Backlogs: ${studentProfile.backlogs || 'N/A'}
-
-Meeting Notes: ${(notes && notes.trim().length > 3 && !/^(n|na|nil|none)$/i.test(notes.trim())) ? notes : ((meeting.notes?.summary && meeting.notes.summary.trim().length > 3 && !/^(n|na|nil|none)$/i.test(meeting.notes.summary.trim())) ? meeting.notes.summary : 'Not recorded')}
-Transcript / Audio Excerpt: ${this._meetingTranscriptExcerpt(transcript, 8000) || 'Not recorded'}
-In-Session Chat: ${(chatMessages || '').slice(0, 5000) || 'Not recorded'}
-
-Use only facts explicitly present in the supplied meeting description, notes, transcript, or chat. Do not invent student concerns, grades, attendance, emotional observations, completed actions, tasks, deadlines, or follow-up dates. Write "Not recorded" for missing fields. Do not claim approval, verification, or compliance. Risk must be NOT_ASSESSED unless the source explicitly states a supported LOW, MEDIUM, or HIGH rating. Confidential observations must only restate explicit faculty notes; do not infer mental health or sincerity.
-
-Format the report strictly using these '### ' section headers:
-
-### 📌 Meeting Topic & Executive Summary
-[1-2 formal sentences summarizing the meeting focus]
-
-### 🗒️ Meeting Description / Purpose
-[Factual description based on the supplied meeting description, conversation, or notes; otherwise "Not recorded."]
-
-### ⚠️ Issues Discussed
-[Only concerns explicitly recorded, or "Not recorded."]
-
-### ✅ Action Taken & Remedial Measures
-[Only actions explicitly agreed, or "Not recorded."]
-
-### 🎯 Student Tasks
-[Only assigned tasks, or "Not recorded."]
-
-### 🔒 Confidential Faculty Observations
-[Explicit faculty notes only, or "Not recorded."]
-
-### 🚨 Risk Assessment & Triage
-[Risk Level: NOT_ASSESSED unless a supported rating is explicitly stated]
-
-### 📝 Additional Remarks
-[Brief factual remarks. Do not claim institutional compliance or approval.]`;
-
-    try {
-      const res = await this.chat({
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.25,
-        maxTokens: 2000
-      });
-      return this._parseExtractedInsights(res.content);
-    } catch (e) {
-      console.warn('AI generateMentorMeetingReport fallback:', e);
-      return this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic: topic, meetingDescription, studentName });
-    }
+    const reportNotes = notes || meeting.notes?.summary || meeting.notes?.issuesDiscussed || '';
+    const attendees = [studentName || meeting.studentName].filter(Boolean).map(name => ({ name }));
+    return this.extractMeetingInsights({
+      transcript,
+      chatMessages,
+      notes: reportNotes,
+      meetingTopic: topic,
+      meetingDescription,
+      studentName: studentName || meeting.studentName || '',
+      department: dept,
+      attendees
+    });
   }
 
   /**

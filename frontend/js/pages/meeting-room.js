@@ -4610,12 +4610,13 @@ ${actionSummary}
       stepDrive.innerHTML = '<span class="step-icon">☁️</span> <span>Uploading voice recording to Google Drive folder...</span>';
     }
 
-    let driveUrl = uploadedDriveRecording?.webViewLink || uploadedDriveRecording?.url || meeting.recordingUrl || '';
-    let driveDownload = uploadedDriveRecording?.downloadLink || meeting.recordingDownloadUrl || '';
-    let driveFileId = uploadedDriveRecording?.fileId || meeting.recordingDriveId || '';
+    let driveUrl = uploadedDriveRecording?.webViewLink || uploadedDriveRecording?.url || '';
+    let driveDownload = uploadedDriveRecording?.downloadLink || '';
+    let driveFileId = uploadedDriveRecording?.fileId || '';
 
-    // If an upload is already running from manual recording stop, await it
-    if (!driveUrl && recordingUploadPromise) {
+    // A recording can already have an older Drive URL on the meeting. Always
+    // wait for this session's upload before selecting a source for transcription.
+    if (audioBlob && recordingUploadPromise) {
       try {
         const existingRes = await recordingUploadPromise;
         if (existingRes) {
@@ -4629,7 +4630,7 @@ ${actionSummary}
       }
     }
 
-    if (audioBlob && !driveUrl) {
+    if (audioBlob && !driveFileId) {
       try {
         const cleanTopic = (meeting.type || meeting.description || 'Mentorship_Session').replace(/[^a-zA-Z0-9_-]/g, '_');
         recordingUploadPromise = MeetingService.uploadRecording(meetingId, audioBlob, {
@@ -4652,6 +4653,12 @@ ${actionSummary}
       }
     }
 
+    if (!audioBlob) {
+      driveUrl = driveUrl || meeting.recordingUrl || '';
+      driveDownload = driveDownload || meeting.recordingDownloadUrl || '';
+      driveFileId = driveFileId || meeting.recordingDriveId || '';
+    }
+
     if (stepDrive) {
       stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Google Drive!</span>';
     }
@@ -4662,14 +4669,26 @@ ${actionSummary}
     }
 
     let combinedTranscript = fullTranscriptLog.join('\n');
-    if (audioBlob) {
+    let transcriptSource = fullTranscriptLog.length > 0 ? 'live-captions' : 'session-notes';
+    if (driveFileId) {
       try {
-        showToast('🎙️ Transcribing meeting audio recording...', 'info');
+        showToast('🎙️ Transcribing the complete recording stored for this meeting...', 'info');
+        const storedTranscript = await MeetingService.transcribeStoredRecording(meetingId);
+        if (storedTranscript?.text?.trim()) {
+          combinedTranscript = storedTranscript.text.trim();
+          transcriptSource = 'stored-recording';
+        }
+      } catch (storedAudioErr) {
+        console.warn('Stored recording transcription notice:', storedAudioErr.message);
+      }
+    }
+    if (audioBlob && transcriptSource !== 'stored-recording') {
+      try {
+        showToast('🎙️ Transcribing the complete local recording...', 'info');
         const deepTranscript = await AIService.transcribeAudioBlob(audioBlob);
         if (deepTranscript) {
-          // Prefer the complete recording transcription. Appending live captions
-          // duplicates speech and can overweight the opening portion of the call.
           combinedTranscript = deepTranscript;
+          transcriptSource = 'audio+whisper';
         }
       } catch (audioErr) {
         console.warn('Audio transcription notice:', audioErr.message);
@@ -4787,7 +4806,8 @@ ${actionSummary}
       verifiedBy: '',
       hodName: '',
       savedAt: new Date().toISOString(),
-      aiGenerated: true
+      aiGenerated: true,
+      analysisVersion: 2
     };
 
     const aiNotes = {
@@ -4803,12 +4823,13 @@ ${actionSummary}
       riskSignals: finalSignals,
       riskLevel: finalRisk,
       requiresEscalation: Boolean(insights.requiresEscalation),
-      transcriptSource: audioBlob ? 'audio+whisper' : (fullTranscriptLog.length > 0 ? 'live-captions' : 'session-notes'),
+      transcriptSource,
       transcriptLength: combinedTranscript.length,
       recordingUrl: driveUrl,
       recordingDownloadUrl: driveDownload,
       generatedAt: new Date().toISOString(),
-      generatedBy: 'lumina-ai-voice'
+      generatedBy: 'lumina-ai-voice',
+      analysisVersion: 2
     };
 
     // Save AI notes and update meeting document

@@ -19,6 +19,7 @@ router = APIRouter(prefix="/ai", tags=["AI"])
 
 GROQ_MODELS = {"qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"}
 GEMINI_MODELS = {"gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"}
+NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
 
@@ -50,10 +51,12 @@ def _model_or_default(candidate: str | None, allowed: set[str], default: str) ->
 def status(user=Depends(get_current_user)):
     """Report provider configuration without exposing credentials."""
     providers = []
-    if settings.GROQ_API_KEY.strip():
-        providers.append("Groq")
+    if settings.NVIDIA_API_KEY.strip():
+        providers.append("NVIDIA")
     if settings.GEMINI_API_KEY.strip():
-        providers.append("Gemini")
+        providers.append("Gemini (fallback and audio transcription)")
+    if settings.GROQ_API_KEY.strip():
+        providers.append("Groq (fallback)")
     return {"configured": bool(providers), "providers": providers}
 
 
@@ -65,30 +68,28 @@ async def chat(data: ChatRequest, user=Depends(get_current_user)):
         raise HTTPException(status_code=413, detail="AI conversation exceeds the size limit")
 
     async with httpx.AsyncClient(timeout=45.0) as client:
-        groq_key = settings.GROQ_API_KEY.strip()
-        if groq_key:
-            selected = _model_or_default(data.groqModel, GROQ_MODELS, "qwen/qwen3.8-27b")
-            models = list(dict.fromkeys([selected, "openai/gpt-oss-20b", "openai/gpt-oss-120b"]))
-            for model in models:
-                try:
-                    response = await client.post(
-                        "https://api.groq.com/openai/v1/chat/completions",
-                        headers={"Authorization": f"Bearer {groq_key}"},
-                        json={
-                            "model": model,
-                            "messages": messages,
-                            "temperature": data.temperature,
-                            "max_tokens": data.maxTokens,
-                        },
-                    )
-                    if response.is_success:
-                        result = response.json()
-                        choice = (result.get("choices") or [{}])[0]
-                        content = (choice.get("message") or {}).get("content") or (choice.get("message") or {}).get("reasoning")
-                        if content and content.strip():
-                            return {"content": content.strip(), "model": model, "usage": result.get("usage")}
-                except httpx.HTTPError:
-                    continue
+        nvidia_key = settings.NVIDIA_API_KEY.strip()
+        if nvidia_key:
+            try:
+                response = await client.post(
+                    "https://integrate.api.nvidia.com/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {nvidia_key}"},
+                    json={
+                        "model": NVIDIA_MODEL,
+                        "messages": messages,
+                        "temperature": data.temperature,
+                        "max_tokens": data.maxTokens,
+                    },
+                )
+                if response.is_success:
+                    result = response.json()
+                    choice = (result.get("choices") or [{}])[0]
+                    message = choice.get("message") or {}
+                    content = message.get("content") or message.get("reasoning_content")
+                    if content and content.strip():
+                        return {"content": content.strip(), "model": NVIDIA_MODEL, "usage": result.get("usage")}
+            except httpx.HTTPError:
+                pass
 
         gemini_key = settings.GEMINI_API_KEY.strip()
         if gemini_key:
@@ -132,6 +133,31 @@ async def chat(data: ChatRequest, user=Depends(get_current_user)):
                 except httpx.HTTPError:
                     pass
 
+        groq_key = settings.GROQ_API_KEY.strip()
+        if groq_key:
+            selected = _model_or_default(data.groqModel, GROQ_MODELS, "qwen/qwen3.8-27b")
+            models = list(dict.fromkeys([selected, "openai/gpt-oss-20b", "openai/gpt-oss-120b"]))
+            for model in models:
+                try:
+                    response = await client.post(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        headers={"Authorization": f"Bearer {groq_key}"},
+                        json={
+                            "model": model,
+                            "messages": messages,
+                            "temperature": data.temperature,
+                            "max_tokens": data.maxTokens,
+                        },
+                    )
+                    if response.is_success:
+                        result = response.json()
+                        choice = (result.get("choices") or [{}])[0]
+                        content = (choice.get("message") or {}).get("content") or (choice.get("message") or {}).get("reasoning")
+                        if content and content.strip():
+                            return {"content": content.strip(), "model": model, "usage": result.get("usage")}
+                except httpx.HTTPError:
+                    continue
+
     raise HTTPException(status_code=503, detail="AI provider is unavailable or not configured on the server")
 
 
@@ -148,6 +174,11 @@ async def transcribe(file: UploadFile = File(...), user=Depends(get_current_user
     if len(audio) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="Audio recording exceeds the 25 MB limit")
 
+    return await transcribe_audio_bytes(audio, file.filename or "meeting_recording.webm", mime_type)
+
+
+async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) -> dict:
+    """Transcribe supplied audio bytes through configured server-side providers."""
     async with httpx.AsyncClient(timeout=90.0) as client:
         groq_key = settings.GROQ_API_KEY.strip()
         if groq_key:
@@ -156,7 +187,7 @@ async def transcribe(file: UploadFile = File(...), user=Depends(get_current_user
                     "https://api.groq.com/openai/v1/audio/transcriptions",
                     headers={"Authorization": f"Bearer {groq_key}"},
                     data={"model": "whisper-large-v3-turbo", "temperature": "0.0"},
-                    files={"file": (file.filename or "meeting_recording.webm", audio, mime_type)},
+                    files={"file": (filename, audio, mime_type)},
                 )
                 if response.is_success and response.json().get("text", "").strip():
                     return {"text": response.json()["text"].strip(), "model": "whisper-large-v3-turbo"}
@@ -172,9 +203,9 @@ async def transcribe(file: UploadFile = File(...), user=Depends(get_current_user
                     json={
                         "contents": [{"parts": [
                             {"inlineData": {"mimeType": mime_type, "data": base64.b64encode(audio).decode("ascii")}},
-                            {"text": "Transcribe this university mentorship meeting audio verbatim, separating speakers as [Mentor] and [Student]. Capture academic, attendance, and career concerns accurately."},
+                            {"text": "Transcribe this university mentorship meeting audio verbatim, separating speakers as [Mentor] and [Student]. Capture the complete recording from beginning to end. Do not summarize or stop after the opening. Return only the transcript."},
                         ]}],
-                        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 4096},
+                        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 8192},
                     },
                 )
                 if response.is_success:

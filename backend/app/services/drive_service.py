@@ -121,6 +121,33 @@ class DriveService:
                 except Exception as error:
                     logger.warning("Could not grant recording access to an authorized user: %s", error)
 
+    async def download_recording(self, file_id: str, max_bytes: int = 25 * 1024 * 1024) -> bytes:
+        """Download a recording by its Drive file ID using the backend service account."""
+        if not file_id or not re.fullmatch(r"[A-Za-z0-9_-]+", file_id):
+            raise RuntimeError("Google Drive recording ID is missing")
+        token = await self.get_access_token()
+        if not token:
+            raise RuntimeError("Google Drive access is not configured on the server")
+        try:
+            content = bytearray()
+            async with httpx.AsyncClient(timeout=120.0) as client:
+                async with client.stream(
+                    "GET",
+                    f"https://www.googleapis.com/drive/v3/files/{file_id}",
+                    params={"alt": "media"},
+                    headers={"Authorization": f"Bearer {token}"},
+                ) as response:
+                    if response.status_code != 200:
+                        logger.warning("Google Drive recording download failed with HTTP %s", response.status_code)
+                        raise RuntimeError("Google Drive could not provide the stored recording")
+                    async for chunk in response.aiter_bytes():
+                        content.extend(chunk)
+                        if len(content) > max_bytes:
+                            raise ValueError("Stored recording exceeds the transcription size limit")
+            return bytes(content)
+        except httpx.HTTPError as error:
+            raise RuntimeError("Google Drive could not provide the stored recording") from error
+
 
     async def upload_recording(
         self,

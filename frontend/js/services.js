@@ -834,6 +834,20 @@ export const MeetingService = {
     return data;
   },
 
+  async transcribeStoredRecording(meetingId) {
+    const { auth } = await import('/js/firebase-init.js');
+    if (!auth.currentUser) throw new Error('Sign in to transcribe this meeting recording.');
+    const { API_BASE_URL } = await import('/js/config.js');
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch(`${API_BASE_URL}/api/meetings/${meetingId}/recording/transcript`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || 'Could not transcribe the stored recording.');
+    return data;
+  },
+
   async downloadRecording(meetingId) {
     const { auth } = await import('/js/firebase-init.js');
     if (!auth.currentUser) throw new Error('Sign in to view this recording.');
