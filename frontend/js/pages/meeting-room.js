@@ -14,6 +14,26 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
 }[char]));
 
+function toMeetingDate(value) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) {
+    return new Date(`${value}Z`);
+  }
+  return new Date(value);
+}
+
+function formatISTInput(value, field) {
+  const date = toMeetingDate(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(date);
+  const part = type => parts.find(item => item.type === type)?.value || '';
+  return field === 'date'
+    ? `${part('year')}-${part('month')}-${part('day')}`
+    : `${part('hour')}:${part('minute')}`;
+}
+
 function cleanMeetingText(value) {
   let text = String(value ?? '');
   // AI and legacy meeting records can contain already-escaped HTML entities.
@@ -596,11 +616,11 @@ export async function render(container) {
                   <div class="report-field-row">
                     <div class="report-field-group">
                       <label class="report-label">📅 Meeting Date</label>
-                      <input id="rpt-date" class="report-input" type="date" value="${new Date(meeting.scheduledAt || Date.now()).toISOString().slice(0, 10)}">
+                      <input id="rpt-date" class="report-input" type="date" value="${formatISTInput(meeting.startedAt || meeting.scheduledAt || Date.now(), 'date')}">
                     </div>
                     <div class="report-field-group">
                       <label class="report-label">🕐 Meeting Time</label>
-                      <input id="rpt-time" class="report-input" type="time" value="${new Date(meeting.scheduledAt || Date.now()).toTimeString().slice(0, 5)}">
+                      <input id="rpt-time" class="report-input" type="time" value="${formatISTInput(meeting.startedAt || meeting.scheduledAt || Date.now(), 'time')}">
                     </div>
                   </div>
 
@@ -1552,14 +1572,17 @@ export async function render(container) {
 
       signaling.onMessage('joined', message => {
         signaling.selfId = message.id;
-        // Deduplicate by id — guard against stale Firestore cache delivering the same peer twice
+        // Deduplicate by account ID as reconnects may leave more than one
+        // signaling presence for the same person.
         const seenIds = new Set([message.id]);
+        const seenUsers = new Set(user.id ? [user.id] : []);
         const dedupedPeers = message.peers.filter(p => {
-          if (seenIds.has(p.id)) return false;
+          if (seenIds.has(p.id) || (p.userId && seenUsers.has(p.userId))) return false;
           seenIds.add(p.id);
+          if (p.userId) seenUsers.add(p.userId);
           return true;
         });
-        participants = [{ id: message.id, name: user.name, isHost: isMentor }, ...dedupedPeers];
+        participants = [{ id: message.id, userId: user.id, name: user.name, isHost: isMentor }, ...dedupedPeers];
         renderRoster(participants, waitingList);
         dedupedPeers.forEach(person => {
           createPeer(person.id, person.name, true);
@@ -1569,14 +1592,17 @@ export async function render(container) {
       signaling.onMessage('peer-joined', message => {
         // Guard: don't add self or duplicate entries
         if (message.id === signaling.selfId) return;
+        if (message.userId && participants.some(person => person.userId === message.userId)) return;
+        if (participants.some(person => person.id === message.id)) return;
         participants = participants.filter(p => p.id !== message.id);
-        participants.push({ id: message.id, name: message.name, isHost: message.isHost });
+        participants.push({ id: message.id, userId: message.userId || null, name: message.name, isHost: message.isHost });
         renderRoster(participants, waitingList);
         createPeer(message.id, message.name, false);
         showToast(`${message.name} joined the meeting`, 'info');
       });
 
       signaling.onMessage('signal', message => {
+        if (message.userId && participants.some(person => person.userId === message.userId && person.id !== message.from)) return;
         createPeer(message.from, message.name, false).handleSignal(message.signal).catch(handleError);
       });
 
@@ -1640,8 +1666,13 @@ export async function render(container) {
       });
 
       signaling.onMessage('guest-waiting', message => {
-        if (!waitingList.find(p => p.id === message.id)) {
-          waitingList.push({ id: message.id, name: message.name });
+        const requestIndex = waitingList.findIndex(person => (
+          message.userId && person.userId
+            ? person.userId === message.userId
+            : String(person.name || '').trim().toLocaleLowerCase() === String(message.name || '').trim().toLocaleLowerCase()
+        ));
+        if (requestIndex < 0) {
+          waitingList.push({ id: message.id, userId: message.userId || null, name: message.name });
           renderRoster(participants, waitingList);
           showToast(`${message.name} is in the waiting room`, 'info');
 
@@ -1665,11 +1696,16 @@ export async function render(container) {
             osc.start(audioCtx.currentTime);
             osc.stop(audioCtx.currentTime + 0.4);
           } catch (e) { }
+        } else {
+          // Keep one actionable request per account. A newer waiting document
+          // replaces a stale reconnect request instead of adding another row.
+          waitingList[requestIndex] = { ...waitingList[requestIndex], ...message };
+          renderRoster(participants, waitingList);
         }
       });
 
       signaling.onMessage('guest-left-waiting', message => {
-        waitingList = waitingList.filter(p => p.id !== message.id);
+        waitingList = waitingList.filter(person => person.id !== message.id);
         renderRoster(participants, waitingList);
       });
 
@@ -1993,6 +2029,7 @@ export async function render(container) {
   });
 
   let recognition = null;
+  let recognitionRestartTimer = null;
   let isCaptionsActive = false;
   const btnCaptions = document.getElementById('btn-toggle-captions');
   const captionsLabel = document.getElementById('label-captions');
@@ -2045,6 +2082,24 @@ export async function render(container) {
       if (err?.error === 'no-speech' || err?.error === 'aborted') return;
       console.warn('Speech recognition notice:', err?.error || err);
     };
+
+    // Chrome and other browser engines end continuous recognition periodically.
+    // Restart while captions remain enabled so long meetings keep their transcript.
+    recognition.onend = () => {
+      clearTimeout(recognitionRestartTimer);
+      if (!isCaptionsActive || cleaned) return;
+      recognitionRestartTimer = setTimeout(() => {
+        if (!isCaptionsActive || cleaned) return;
+        try {
+          recognition.start();
+        } catch (error) {
+          // A browser may still be transitioning from the previous recognition run.
+          if (error?.name !== 'InvalidStateError') {
+            console.warn('Speech recognition restart notice:', error);
+          }
+        }
+      }, 350);
+    };
   }
 
   btnCaptions?.addEventListener('click', () => {
@@ -2063,6 +2118,7 @@ export async function render(container) {
         console.warn(e);
       }
     } else {
+      clearTimeout(recognitionRestartTimer);
       try {
         recognition.stop();
         btnCaptions.classList.remove('active');
@@ -3767,8 +3823,8 @@ ${actionSummary}
       const reportData = {
         topic: document.getElementById('rpt-topic')?.value.trim() || meeting.type || 'Mentorship Session',
         description: document.getElementById('rpt-description')?.value.trim() || meeting.description || '',
-        date: document.getElementById('rpt-date')?.value || new Date().toISOString().slice(0, 10),
-        time: document.getElementById('rpt-time')?.value || new Date().toTimeString().slice(0, 5),
+        date: document.getElementById('rpt-date')?.value || formatISTInput(Date.now(), 'date'),
+        time: document.getElementById('rpt-time')?.value || formatISTInput(Date.now(), 'time'),
         students: studentRows,
         issuesDiscussed,
         actionItems,
@@ -3824,7 +3880,7 @@ ${actionSummary}
     const reportData = {
       topic: document.getElementById('rpt-topic')?.value.trim() || meeting.type || 'Mentorship Session',
       description: document.getElementById('rpt-description')?.value.trim() || meeting.description || '',
-      date: document.getElementById('rpt-date')?.value || new Date().toISOString().slice(0, 10),
+      date: document.getElementById('rpt-date')?.value || formatISTInput(Date.now(), 'date'),
       time: document.getElementById('rpt-time')?.value || '',
       students: studentRows,
       issuesDiscussed: (() => { const val = document.getElementById('rpt-issues')?.value.trim(); return (val && val.length > 4 && !/^(n|na|nil|none)$/i.test(val)) ? val : (meeting.report?.issuesDiscussed || meeting.aiNotes?.issuesDiscussed || ''); })(),
@@ -3853,6 +3909,7 @@ ${actionSummary}
     await attendanceDeparturePromise;
     clearInterval(timer);
     if (recognition && isCaptionsActive) {
+      clearTimeout(recognitionRestartTimer);
       try { recognition.stop(); } catch (e) { }
     }
     if (mediaRecorder && mediaRecorder.state !== 'inactive') {
@@ -4681,8 +4738,8 @@ ${actionSummary}
     const reportData = {
       topic: finalTopic, // Extracted Agenda & Topic
       description: insights.description || meeting.description || '',
-      date: new Date().toISOString().slice(0, 10),
-      time: new Date().toTimeString().slice(0, 5),
+      date: formatISTInput(Date.now(), 'date'),
+      time: formatISTInput(Date.now(), 'time'),
       students: studentRows.length > 0 ? studentRows : attendees
         .filter(attendee => attendee.name && attendee.name !== 'Participant')
         .map(attendee => ({ name: attendee.name, enrollment: attendee.enrollment || '' })),

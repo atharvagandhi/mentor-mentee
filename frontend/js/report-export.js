@@ -46,8 +46,10 @@ function formatMeetingReportContent(value) {
 
 const formatAttendanceTime = value => {
   if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const timestamp = parseAttendanceTimestamp(value);
+  return timestamp === null ? '—' : new Date(timestamp).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+  });
 };
 const formatAttendanceDuration = seconds => {
   if (seconds === null || seconds === undefined || seconds === '') return '—';
@@ -61,8 +63,24 @@ const formatAttendanceDuration = seconds => {
 const parseAttendanceTimestamp = value => {
   if (!value) return null;
   const normalized = typeof value?.toDate === 'function' ? value.toDate() : value;
-  const timestamp = new Date(normalized).getTime();
+  // API timestamps historically use naive ISO strings to mean UTC. Browsers
+  // otherwise treat those values as the viewer's local timezone (UTC+05:30 in
+  // India), which creates mixed-offset attendance intervals and false durations.
+  const timestampValue = typeof normalized === 'string'
+    && /^\d{4}-\d{2}-\d{2}T/.test(normalized)
+    && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized)
+    ? `${normalized}Z`
+    : normalized;
+  const timestamp = new Date(timestampValue).getTime();
   return Number.isFinite(timestamp) ? timestamp : null;
+};
+
+const formatISTDateKey = timestamp => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date(timestamp));
+  const part = type => parts.find(item => item.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
 };
 
 const normalizedPersonKey = value => String(value || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
@@ -90,7 +108,6 @@ function buildAttendanceSummary(sessions, meeting) {
   const intervals = [];
   let earliestJoin = null;
   let latestLeave = null;
-  let storedSeconds = 0;
 
   for (const session of sessions) {
     let joined = parseAttendanceTimestamp(session.joinedAt);
@@ -101,8 +118,6 @@ function buildAttendanceSummary(sessions, meeting) {
     if (left !== null) latestLeave = latestLeave === null ? left : Math.max(latestLeave, left);
     if (joined !== null && left !== null && left >= joined) intervals.push([joined, left]);
 
-    const recordedSeconds = Number(session.durationSeconds);
-    if (Number.isFinite(recordedSeconds) && recordedSeconds > 0) storedSeconds += recordedSeconds;
   }
 
   intervals.sort((a, b) => a[0] - b[0]);
@@ -123,12 +138,11 @@ function buildAttendanceSummary(sessions, meeting) {
   }
   if (intervalStart !== null) durationSeconds += Math.floor((intervalEnd - intervalStart) / 1000);
 
-  if (!intervals.length && storedSeconds > 0) durationSeconds = storedSeconds;
   const meetingDuration = meetingStart !== null && meetingEnd !== null && meetingEnd >= meetingStart
     ? Math.floor((meetingEnd - meetingStart) / 1000)
     : null;
   if (meetingDuration !== null) durationSeconds = Math.min(durationSeconds, meetingDuration);
-  if (!intervals.length && storedSeconds <= 0) durationSeconds = null;
+  if (!intervals.length) durationSeconds = null;
 
   return {
     joinedAt: earliestJoin === null ? null : new Date(earliestJoin).toISOString(),
@@ -1005,17 +1019,24 @@ export async function exportMeetingSessionReport(meeting) {
   const rpt = meeting.report || {};
   const ai = meeting.aiNotes || {};
   const topic = rpt.topic || ai.topic || meeting.type || meeting.description || 'Mentorship Session';
-  const rawDate = rpt.date || meeting.scheduledAt || meeting.updatedAt || meeting.createdAt || new Date().toISOString().slice(0, 10);
+  const actualMeetingStart = parseAttendanceTimestamp(meeting.startedAt || meeting.actualStartedAt);
+  const rawDate = actualMeetingStart !== null
+    ? formatISTDateKey(actualMeetingStart)
+    : rpt.date || meeting.scheduledAt || meeting.updatedAt || meeting.createdAt || new Date().toISOString().slice(0, 10);
 
   let formattedDate = rawDate;
   try {
-    const dt = new Date(rawDate.includes('T') ? rawDate : rawDate + 'T00:00:00');
+    const dt = new Date(rawDate.includes('T') ? rawDate : `${rawDate}T00:00:00+05:30`);
     if (!isNaN(dt)) {
-      formattedDate = dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+      formattedDate = dt.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'long', year: 'numeric' });
     }
   } catch (e) { }
 
-  const time = rpt.time || (meeting.scheduledAt ? new Date(meeting.scheduledAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—');
+  const time = actualMeetingStart !== null
+    ? `${new Date(actualMeetingStart).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST`
+    : (rpt.time ? `${rpt.time} IST` : (meeting.scheduledAt
+        ? `${new Date(parseAttendanceTimestamp(meeting.scheduledAt) ?? meeting.scheduledAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST`
+        : '—'));
   const dept = rpt.department || meeting.department || '';
   const preparedBy = rpt.preparedBy || meeting.mentorName || 'Faculty Mentor';
   const checkedBy = rpt.checkedBy || '';
@@ -1146,14 +1167,16 @@ export async function exportMeetingSessionReport(meeting) {
     const name = typeof person === 'string' ? person : person?.name || person?.studentName || person?.displayName || '';
     if (isPlaceholderStudent(name)) continue;
     const enrollment = typeof person === 'string' ? '' : person?.enrollment || person?.enrollmentNumber || person?.prn || person?.rollNumber || '';
-    const identity = typeof person === 'string' ? '' : person?.userId || person?.studentId || person?.id || '';
-    const key = identity ? `id:${identity}` : `name:${normalizedPersonKey(name)}|${normalizedPersonKey(enrollment)}`;
+    // Signaling can assign a fresh ID to the same person on reconnect. Use the
+    // stable name and enrollment pair so reconnects do not duplicate report rows.
+    const key = `person:${normalizedPersonKey(name)}|${normalizedPersonKey(enrollment)}`;
     if (rosterKeys.has(key)) continue;
     rosterKeys.add(key);
 
     const sessions = person?._attendanceSessions || attendanceSessions.filter(attendee => {
       const attendeeId = attendee.userId || attendee.studentId || attendee.id || '';
-      if (identity && attendeeId) return identity === attendeeId;
+      const personId = person?.userId || person?.studentId || person?.id || '';
+      if (personId && attendeeId && personId === attendeeId) return true;
       return (normalizedPersonKey(name) && normalizedPersonKey(name) === normalizedPersonKey(attendee.name || attendee.displayName))
         || (normalizedPersonKey(enrollment) && normalizedPersonKey(enrollment) === normalizedPersonKey(attendee.enrollmentNumber || attendee.enrollment || attendee.prn));
     });

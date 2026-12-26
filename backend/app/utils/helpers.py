@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 def get_timestamp() -> str:
-    return datetime.utcnow().isoformat()
+    return datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
 
 def generate_id() -> str:
     return str(uuid4())

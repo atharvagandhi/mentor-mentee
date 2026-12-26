@@ -358,6 +358,9 @@ Admins and HODs can allocate mentors through two methods:
    * to auto-generate structured meeting report fields.
    */
   async extractMeetingInsights({ transcript = '', chatMessages = '', notes = '', meetingTopic = '', meetingDescription = '', studentName = '', department = '', attendees = [] }) {
+    // Keep the model input bounded while sampling the entire meeting, so long
+    // sessions do not silently become opening-only reports.
+    transcript = this._meetingTranscriptExcerpt(transcript, 8000);
     const attendeeStr = attendees.length > 0
       ? attendees.map((a, i) => `${i + 1}. ${a.name || 'Unknown'}${a.enrollment ? ' (' + a.enrollment + ')' : ''}`).join('\n')
       : (studentName ? `1. ${studentName}` : 'No attendee list available');
@@ -425,6 +428,20 @@ ${notes || '(No manual notes)'}
       console.warn('AI extractMeetingInsights fallback:', e);
       return this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic, meetingDescription, studentName });
     }
+  }
+
+  _meetingTranscriptExcerpt(transcript = '', maxChars = 8000) {
+    const text = String(transcript || '').trim();
+    if (text.length <= maxChars) return text;
+
+    const marker = '\n[… transcript sampled across the full meeting …]\n';
+    const sectionBudget = Math.floor((maxChars - marker.length) / 5);
+    const anchors = [0, 0.25, 0.5, 0.75, 1];
+    const sections = anchors.map(position => {
+      const start = Math.min(Math.max(0, Math.floor(position * (text.length - sectionBudget))), text.length - sectionBudget);
+      return text.slice(start, start + sectionBudget);
+    });
+    return sections.join(marker).slice(0, maxChars);
   }
 
   /**
@@ -654,7 +671,7 @@ CGPA: ${studentProfile.cgpa || meeting.studentCGPA || 'N/A'} | Attendance: ${stu
 Backlogs: ${studentProfile.backlogs || 'N/A'}
 
 Meeting Notes: ${(notes && notes.trim().length > 3 && !/^(n|na|nil|none)$/i.test(notes.trim())) ? notes : ((meeting.notes?.summary && meeting.notes.summary.trim().length > 3 && !/^(n|na|nil|none)$/i.test(meeting.notes.summary.trim())) ? meeting.notes.summary : 'Not recorded')}
-Transcript / Audio Excerpt: ${(transcript || '').slice(0, 8000) || 'Not recorded'}
+Transcript / Audio Excerpt: ${this._meetingTranscriptExcerpt(transcript, 8000) || 'Not recorded'}
 In-Session Chat: ${(chatMessages || '').slice(0, 5000) || 'Not recorded'}
 
 Use only facts explicitly present in the supplied meeting description, notes, transcript, or chat. Do not invent student concerns, grades, attendance, emotional observations, completed actions, tasks, deadlines, or follow-up dates. Write "Not recorded" for missing fields. Do not claim approval, verification, or compliance. Risk must be NOT_ASSESSED unless the source explicitly states a supported LOW, MEDIUM, or HIGH rating. Confidential observations must only restate explicit faculty notes; do not infer mental health or sincerity.

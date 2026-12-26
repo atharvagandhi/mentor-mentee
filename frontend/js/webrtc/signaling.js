@@ -52,11 +52,11 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
                         if (!initialPresenceDone) {
                             // Build initial roster — track all peers seen here
                             knownPeerIds.add(data.id);
-                            peers.push({ id: data.id, name: data.name, isHost: !!data.isHost });
+                            peers.push({ id: data.id, userId: data.userId || null, name: data.name, isHost: !!data.isHost });
                         } else if (!knownPeerIds.has(data.id)) {
                             // Only emit peer-joined for truly NEW peers not seen in initial snapshot
                             knownPeerIds.add(data.id);
-                            emit('peer-joined', { id: data.id, name: data.name, isHost: !!data.isHost });
+                            emit('peer-joined', { id: data.id, userId: data.userId || null, name: data.name, isHost: !!data.isHost });
                         }
                     }
                     if (change.type === 'removed') {
@@ -92,8 +92,8 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
                 const unsubWaiting = onSnapshot(query(sigRef, where('type', '==', 'waiting')), snapshot => {
                     snapshot.docChanges().forEach(change => {
                         const data = change.doc.data();
-                        if (change.type === 'added') emit('guest-waiting', { id: data.id, name: data.name });
-                        if (change.type === 'removed') emit('guest-left-waiting', { id: data.id });
+                        if (change.type === 'added') emit('guest-waiting', { id: data.id, userId: data.userId || null, name: data.name });
+                        if (change.type === 'removed') emit('guest-left-waiting', { id: data.id, userId: data.userId || null });
                     });
                 });
                 unsubscribes.push(unsubWaiting);
@@ -109,7 +109,7 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
                         if (data.from === selfId) return;
 
                         if (data.type === 'signal' && data.to === selfId) {
-                            emit('signal', { from: data.from, name: data.name, signal: data.signal });
+                            emit('signal', { from: data.from, userId: data.userId || null, name: data.name, signal: data.signal });
                             deleteDoc(change.doc.ref).catch(()=>{});
                         } else if (!isInitialMessages && data.type === 'chat') {
                             emit('chat', { name: data.name, text: data.text });
@@ -177,10 +177,12 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
                 if (myPresenceRef) await deleteDoc(myPresenceRef).catch(()=>{});
                 const sigRef = collection(db, 'meetings', meetingId, 'signaling');
                 myPresenceRef = doc(sigRef, `presence_${selfId}`);
-                await setDoc(myPresenceRef, { type: 'presence', id: selfId, name: user?.name || 'Participant', isHost: false });
+                await setDoc(myPresenceRef, { type: 'presence', id: selfId, userId: user?.id || null, name: user?.name || 'Participant', isHost: false });
                 markConnected();
                 const presenceDocs = await getDocs(query(sigRef, where('type', '==', 'presence')));
-                const peers = presenceDocs.docs.map(d => d.data()).filter(d => d.id !== selfId);
+                const peers = presenceDocs.docs.map(d => d.data()).filter(d => d.id !== selfId).map(d => ({
+                    id: d.id, userId: d.userId || null, name: d.name || 'Participant', isHost: !!d.isHost
+                }));
                 emit('joined', { id: selfId, peers });
                 emit('connect');
             } catch (err) {
@@ -233,7 +235,7 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
     async function persistPeerSignal(to, signal) {
         try {
             await addDoc(collection(db, 'meetings', meetingId, 'signaling'), {
-                type: 'signal', from: selfId, to, name: user?.name, signal, createdAt: Date.now()
+                type: 'signal', from: selfId, userId: user?.id || null, to, name: user?.name, signal, createdAt: Date.now()
             });
             return true;
         } catch(e) {
