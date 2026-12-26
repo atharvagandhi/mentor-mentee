@@ -7,7 +7,7 @@ const defaultApiBase = typeof window !== 'undefined' && localHosts.has(window.lo
 export const API_BASE_URL = String(configuredApiBase || defaultApiBase).replace(/\/$/, '');
 
 export const STUN_SERVERS = {
-  iceCandidatePoolSize: 4,
+  iceCandidatePoolSize: 10,
   iceServers: [
     { urls: 'stun:stun.cloudflare.com:3478' },
     { urls: 'stun:stun.l.google.com:19302' },

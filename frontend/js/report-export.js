@@ -1016,7 +1016,7 @@ export async function exportMeetingSessionReport(meeting) {
 
     const role = String(getUserProfile()?.role || '').toUpperCase();
     const canReadPrivateReport = ['FACULTY', 'MENTOR', 'HOD', 'DEAN', 'ADMIN'].includes(role);
-    if (canReadPrivateReport && !meeting.report?.transcript && !meeting.aiNotes?.transcript) {
+    if (canReadPrivateReport && (!meeting.report?.transcript || !meeting.report?.issuesDiscussed)) {
       const [privateReport, privateNotes] = await Promise.all([
         MeetingService.getReport(meeting.id).catch(() => null),
         MeetingService.getAINotes(meeting.id).catch(() => null)
@@ -1057,12 +1057,18 @@ export async function exportMeetingSessionReport(meeting) {
   const verifiedBy = rpt.verifiedBy || '';
   const hodName = rpt.hodName || '';
 
-  // Validate and sanitize content strings against single-character/dummy placeholders like "n", "na", etc.
+  // Validate and sanitize content strings against single-character/dummy/placeholder values
   const isValidReportContent = (str) => {
     if (!str || typeof str !== 'string') return false;
-    const clean = str.trim().toLowerCase();
+    const clean = str.replace(/^\s*[•*-]\s*/, '').replace(/[.!?]+$/, '').trim().toLowerCase();
     if (clean.length < 2) return false;
-    if (['n', 'na', 'n/a', 'nil', 'none', 'no', 'null', 'undefined', 'test', 'dummy', '.', '-'].includes(clean)) return false;
+    if ([
+      'n', 'na', 'n/a', 'nil', 'none', 'no', 'null', 'undefined', 'test', 'dummy', '.', '-',
+      'not recorded', 'not available', 'not provided',
+      'no issues recorded', 'no issues were recorded',
+      'no action items recorded', 'no action items were recorded',
+      'no substantive issues were recorded during this session'
+    ].includes(clean)) return false;
     return true;
   };
 

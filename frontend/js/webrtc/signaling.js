@@ -14,6 +14,7 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
     let unsubscribes = [];
     let myPresenceRef = null;
     let pruneInterval = null;
+    const knownPeerIds = new Set();
     const isHost = isHostExplicit !== null ? !!isHostExplicit : ['FACULTY', 'MENTOR', 'HOD', 'DEAN', 'SECTION_HEAD', 'ADMIN'].includes(String(user?.role).toUpperCase());
 
     async function connect() {
@@ -21,9 +22,17 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
             const sigRef = collection(db, 'meetings', meetingId, 'signaling');
 
             // Cleanup any orphaned presence/waiting documents from previous crashed sessions
+            // BEFORE opening listeners so deletes cannot race newly written presence or signals.
             if (user?.id) {
                 const orphansSnapshot = await getDocs(query(sigRef, where('userId', '==', user.id)));
-                orphansSnapshot.forEach(doc => deleteDoc(doc.ref).catch(() => {}));
+                const orphanDeletes = [];
+                orphansSnapshot.forEach(docSnap => {
+                    const data = docSnap.data();
+                    if (data?.type === 'presence' || data?.type === 'waiting') {
+                        orphanDeletes.push(deleteDoc(docSnap.ref).catch(() => {}));
+                    }
+                });
+                if (orphanDeletes.length) await Promise.all(orphanDeletes);
             }
 
             // Listen for room settings changes
@@ -38,7 +47,6 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
             // Listen for presence changes FIRST to build roster and catch new joins
             let initialPresenceDone = false;
             // Track peer IDs seen in the initial snapshot to prevent duplicate peer-joined events
-            const knownPeerIds = new Set();
             const myUserId = user?.id || null;
 
             const unsubPresence = onSnapshot(query(sigRef, where('type', '==', 'presence')), snapshot => {
@@ -95,6 +103,8 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
                         if (change.type === 'added') emit('guest-waiting', { id: data.id, userId: data.userId || null, name: data.name });
                         if (change.type === 'removed') emit('guest-left-waiting', { id: data.id, userId: data.userId || null });
                     });
+                }, err => {
+                    console.warn('[WebRTC] Waiting room listener warning:', err?.code || err?.message || err);
                 });
                 unsubscribes.push(unsubWaiting);
             }
@@ -162,10 +172,14 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
                     }
                 });
                 isInitialMessages = false;
+            }, err => {
+                console.error('[WebRTC] Signaling listener error:', err?.code || err?.message || err);
+                emit('error', new Error('Meeting signaling connection interrupted. Please refresh if media does not connect.'));
             });
             unsubscribes.push(unsubMessages);
 
             window.addEventListener('beforeunload', disconnect);
+            window.addEventListener('pagehide', disconnect);
         } catch (e) {
             emit('error', new Error('Could not connect to meeting server: ' + e.message));
         }
@@ -180,9 +194,13 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
                 await setDoc(myPresenceRef, { type: 'presence', id: selfId, userId: user?.id || null, name: user?.name || 'Participant', isHost: false });
                 markConnected();
                 const presenceDocs = await getDocs(query(sigRef, where('type', '==', 'presence')));
-                const peers = presenceDocs.docs.map(d => d.data()).filter(d => d.id !== selfId).map(d => ({
-                    id: d.id, userId: d.userId || null, name: d.name || 'Participant', isHost: !!d.isHost
-                }));
+                const peers = presenceDocs.docs
+                    .map(d => d.data())
+                    .filter(d => d.id !== selfId && (!user?.id || d.userId !== user.id))
+                    .map(d => {
+                        knownPeerIds.add(d.id);
+                        return { id: d.id, userId: d.userId || null, name: d.name || 'Participant', isHost: !!d.isHost };
+                    });
                 emit('joined', { id: selfId, peers });
                 emit('connect');
             } catch (err) {
@@ -493,6 +511,8 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
     async function disconnect() {
         if (intentionalClose) return;
         intentionalClose = true;
+        window.removeEventListener('beforeunload', disconnect);
+        window.removeEventListener('pagehide', disconnect);
         pendingPeerSignals.length = 0;
         if (pruneInterval) clearInterval(pruneInterval);
         unsubscribes.forEach(unsub => unsub());

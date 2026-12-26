@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from google.cloud.firestore_v1.base_query import FieldFilter
 from app.core.dependencies import get_current_user
 from app.core.rate_limit import enforce_rate_limit
-from app.api.ai.routes import ChatMessage, ChatRequest, chat as ai_chat, transcribe_audio_bytes
+from app.api.ai.routes import ChatMessage, ChatRequest, execute_ai_chat, transcribe_audio_bytes
 from app.services.meeting_service import MeetingService
 from app.services.drive_service import DriveService
 from app.repositories.meeting_repository import MeetingRepository
@@ -33,7 +33,7 @@ MAX_MEETING_TRANSCRIPTION_BYTES = 25 * 1024 * 1024
 
 @router.get("/ice-servers")
 def get_meeting_ice_servers(user=Depends(get_current_user)):
-    """Return public STUN servers and short-lived TURN REST credentials when configured."""
+    """Return public STUN servers and TURN credentials when configured."""
     ice_servers = [
         {"urls": "stun:stun.cloudflare.com:3478"},
         {"urls": "stun:stun.l.google.com:19302"},
@@ -41,12 +41,19 @@ def get_meeting_ice_servers(user=Depends(get_current_user)):
     ]
     urls = [value.strip() for value in settings.TURN_URLS.split(",") if value.strip()]
     secret = settings.TURN_SHARED_SECRET.strip()
+    static_credential = settings.TURN_CREDENTIAL.strip()
     if urls and secret:
         username = f"{int(time.time()) + 3600}:{settings.TURN_USERNAME.strip() or user['uid']}"
         credential = base64.b64encode(
             hmac.new(secret.encode("utf-8"), username.encode("utf-8"), hashlib.sha1).digest()
         ).decode("ascii")
         ice_servers.append({"urls": urls, "username": username, "credential": credential})
+    elif urls and static_credential:
+        ice_servers.append({
+            "urls": urls,
+            "username": settings.TURN_USERNAME.strip() or "lumina",
+            "credential": static_credential,
+        })
     return {"iceServers": ice_servers, "turnEnabled": len(ice_servers) > 3}
 
 
@@ -418,30 +425,36 @@ async def _extract_report_sections(transcript: str, notes: str, meeting: dict, u
     source_chunks = _report_chunks(transcript) if transcript else [notes[:6000]] if notes else []
     extracted = []
     for index, chunk in enumerate(source_chunks):
+        notes_context = str(notes or "Not recorded")[:3000] if index == 0 else "(Included in section 1)"
         prompt = f"""Prepare a factual mentorship report summary from section {index + 1} of {len(source_chunks)}.
 Meeting topic: {meeting.get('type') or meeting.get('topic') or 'Mentorship session'}
 Meeting purpose: {str(meeting.get('description') or 'Not recorded')[:1000]}
-Faculty notes: {str(notes or 'Not recorded')[:3000]}
+Faculty notes: {notes_context}
 Transcript section:
 {chunk}
 
-Return one JSON object with keys: issuesDiscussed, actionItems, remarks, riskLevel, riskSignals, tasks.
-Summarize only explicit student problems or concerns under issuesDiscussed. Never paste the conversation or ordinary discussion there.
-Use concise issue statements, not a dialogue transcript. Use only facts in this section and notes. Do not invent actions, tasks, dates, or risk.
-Use "Not recorded" when the source contains no issue or action. riskLevel must be NOT_ASSESSED unless a supported rating is explicitly stated.
-Return JSON only."""
+Return one strict JSON object with keys: topic, description, issuesDiscussed, actionItems, remarks, riskLevel, riskSignals, tasks.
+- issuesDiscussed: array of concise strings summarizing only explicit student problems, academic challenges, or concerns. Never paste raw dialogue, greetings, or timestamps.
+- actionItems: array of concise strings for agreed next steps or guidance given.
+- tasks: array of concise strings for tasks explicitly assigned to the student or mentor.
+- remarks: string with brief factual remarks only (empty string if none).
+- riskSignals: array of strings for explicit risk evidence only.
+- riskLevel: "NOT_ASSESSED" unless LOW, MEDIUM, or HIGH is explicitly supported by facts in this section.
+Use only facts present in this section and notes. Do not invent dates, issues, tasks, or risks. Return JSON only with no markdown fences."""
         try:
-            response = await ai_chat(
+            response = await execute_ai_chat(
                 ChatRequest(
-                    messages=[ChatMessage(role="user", content=prompt)],
+                    messages=[
+                        ChatMessage(role="system", content="You extract structured, factual academic mentorship meeting reports. Respond with valid JSON only."),
+                        ChatMessage(role="user", content=prompt),
+                    ],
                     temperature=0.1,
-                    maxTokens=1200,
-                ),
-                user=user,
+                    maxTokens=1400,
+                )
             )
         except Exception as error:
-            logger.warning("Meeting report AI extraction unavailable (%s)", type(error).__name__)
-            return {}
+            logger.warning("Meeting report AI extraction chunk %s/%s failed (%s)", index + 1, len(source_chunks), type(error).__name__)
+            continue
 
         content = str(response.get("content") or "")
         json_match = re.search(r"\{[\s\S]*\}", content)
@@ -452,7 +465,17 @@ Return JSON only."""
             if isinstance(result, dict):
                 extracted.append(result)
         except json.JSONDecodeError:
+            logger.warning("Meeting report AI extraction chunk %s/%s returned invalid JSON", index + 1, len(source_chunks))
             continue
+
+    if not extracted:
+        return {}
+
+    def format_candidate(candidate: object) -> str:
+        if isinstance(candidate, dict):
+            parts = [str(v).strip() for v in candidate.values() if v not in (None, "") and str(v).strip()]
+            return " — ".join(parts)
+        return str(candidate or "")
 
     def unique_lines(key: str) -> list[str]:
         values = []
@@ -464,7 +487,7 @@ Return JSON only."""
             else:
                 candidates = str(raw or "").splitlines()
             for candidate in candidates:
-                line = re.sub(r"^\s*[•*-]\s*", "", str(candidate)).strip()
+                line = re.sub(r"^\s*[•*-]\s*", "", format_candidate(candidate)).strip()
                 if _report_content_missing(line):
                     continue
                 normalized = re.sub(r"\s+", " ", line).lower()
@@ -476,7 +499,11 @@ Return JSON only."""
     risk_order = {"NOT_ASSESSED": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3}
     risks = [str(item.get("riskLevel") or "NOT_ASSESSED").upper() for item in extracted]
     risk_level = max((risk for risk in risks if risk in risk_order), key=risk_order.get, default="NOT_ASSESSED")
+    topic = next((str(item.get("topic") or "").strip() for item in extracted if not _report_content_missing(item.get("topic"))), "")
+    description = next((str(item.get("description") or "").strip() for item in extracted if not _report_content_missing(item.get("description"))), "")
     return {
+        "topic": topic,
+        "description": description,
         "issuesDiscussed": "\n".join(f"• {line}" for line in unique_lines("issuesDiscussed")) or "Not recorded.",
         "actionItems": "\n".join(f"• {line}" for line in unique_lines("actionItems")) or "Not recorded.",
         "remarks": "\n".join(f"• {line}" for line in unique_lines("remarks")),
@@ -501,7 +528,7 @@ async def save_private_report(meeting_id: str, data: dict, user=Depends(get_curr
     if len(str(data)) > 1_000_000:
         raise HTTPException(status_code=413, detail="Meeting report exceeds the size limit")
     allowed_fields = {
-        "topic", "date", "time", "students", "issuesDiscussed", "transcript",
+        "topic", "description", "date", "time", "students", "issuesDiscussed", "transcript",
         "extractedSentences", "actionItems", "remarks", "confidentialObservations",
         "confidentialNotes", "riskLevel", "riskSignals", "tasks", "department",
         "preparedBy", "checkedBy", "verifiedBy", "hodName", "savedAt", "aiGenerated",
@@ -539,12 +566,15 @@ async def save_private_report(meeting_id: str, data: dict, user=Depends(get_curr
         insights = await _extract_report_sections(transcript, notes, meeting, user)
         if insights:
             report.update({
+                "topic": report.get("topic") if not _report_content_missing(report.get("topic")) else (insights.get("topic") or meeting.get("type") or "Mentorship Session"),
+                "description": report.get("description") if not _report_content_missing(report.get("description")) else (insights.get("description") or meeting.get("description") or ""),
                 "issuesDiscussed": insights.get("issuesDiscussed") or "Not recorded.",
                 "actionItems": report.get("actionItems") if not _report_content_missing(report.get("actionItems")) else insights.get("actionItems"),
                 "riskLevel": report.get("riskLevel") if report.get("riskLevel") not in (None, "", "NOT_ASSESSED") else insights.get("riskLevel"),
                 "riskSignals": report.get("riskSignals") or insights.get("riskSignals", []),
                 "tasks": report.get("tasks") or insights.get("tasks", []),
                 "remarks": report.get("remarks") if not _report_content_missing(report.get("remarks")) else insights.get("remarks", ""),
+                "aiGenerated": True,
                 "analysisVersion": 3,
             })
             private_ai_notes = {

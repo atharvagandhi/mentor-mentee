@@ -5,6 +5,7 @@ never returned to the browser.
 """
 
 import base64
+import logging
 from typing import Literal
 
 import httpx
@@ -16,11 +17,37 @@ from app.core.dependencies import get_current_user
 from app.core.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/ai", tags=["AI"])
+logger = logging.getLogger(__name__)
 
 GROQ_MODELS = {"qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"}
 GEMINI_MODELS = {"gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"}
 NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
+
+MIME_TO_EXT = {
+    "audio/webm": ".webm",
+    "audio/ogg": ".ogg",
+    "audio/mp4": ".mp4",
+    "audio/wav": ".wav",
+    "audio/mpeg": ".mp3",
+}
+
+WHISPER_DOMAIN_PROMPT = (
+    "MIT-ADT University mentorship meeting between a faculty mentor and a student. "
+    "Topics may include attendance, CGPA, SGPA, backlogs, internal marks, exams, "
+    "assignments, projects, internships, placements, booklet review, and action items."
+)
+
+HALLUCINATION_PHRASES = {
+    "thank you for watching",
+    "thanks for watching",
+    "please subscribe",
+    "like and subscribe",
+    "subtitles by the amara.org community",
+    "translated by",
+    "transcription by",
+    "you",
+}
 
 
 class ChatMessage(BaseModel):
@@ -63,6 +90,11 @@ def status(user=Depends(get_current_user)):
 @router.post("/chat")
 async def chat(data: ChatRequest, user=Depends(get_current_user)):
     _rate_limit(user["uid"], "chat", maximum=20, seconds=60)
+    return await execute_ai_chat(data)
+
+
+async def execute_ai_chat(data: ChatRequest) -> dict:
+    """Execute an AI chat completion across configured providers without route rate-limiting."""
     messages = [message.model_dump() if hasattr(message, "model_dump") else message.dict() for message in data.messages]
     if sum(len(message["content"]) for message in messages) > 40_000:
         raise HTTPException(status_code=413, detail="AI conversation exceeds the size limit")
@@ -88,8 +120,10 @@ async def chat(data: ChatRequest, user=Depends(get_current_user)):
                     content = message.get("content") or message.get("reasoning_content")
                     if content and content.strip():
                         return {"content": content.strip(), "model": NVIDIA_MODEL, "usage": result.get("usage")}
-            except httpx.HTTPError:
-                pass
+                else:
+                    logger.warning("NVIDIA chat request failed with HTTP %s", response.status_code)
+            except httpx.HTTPError as error:
+                logger.warning("NVIDIA chat request error (%s)", type(error).__name__)
 
         gemini_key = settings.GEMINI_API_KEY.strip()
         if gemini_key:
@@ -130,8 +164,10 @@ async def chat(data: ChatRequest, user=Depends(get_current_user)):
                         ).strip()
                         if content:
                             return {"content": content, "model": selected, "usage": result.get("usageMetadata")}
-                except httpx.HTTPError:
-                    pass
+                    else:
+                        logger.warning("Gemini chat request failed with HTTP %s", response.status_code)
+                except httpx.HTTPError as error:
+                    logger.warning("Gemini chat request error (%s)", type(error).__name__)
 
         groq_key = settings.GROQ_API_KEY.strip()
         if groq_key:
@@ -155,7 +191,10 @@ async def chat(data: ChatRequest, user=Depends(get_current_user)):
                         content = (choice.get("message") or {}).get("content") or (choice.get("message") or {}).get("reasoning")
                         if content and content.strip():
                             return {"content": content.strip(), "model": model, "usage": result.get("usage")}
-                except httpx.HTTPError:
+                    else:
+                        logger.warning("Groq chat (%s) failed with HTTP %s", model, response.status_code)
+                except httpx.HTTPError as error:
+                    logger.warning("Groq chat (%s) error (%s)", model, type(error).__name__)
                     continue
 
     raise HTTPException(status_code=503, detail="AI provider is unavailable or not configured on the server")
@@ -177,22 +216,88 @@ async def transcribe(file: UploadFile = File(...), user=Depends(get_current_user
     return await transcribe_audio_bytes(audio, file.filename or "meeting_recording.webm", mime_type)
 
 
+def _normalize_audio_filename(filename: str, mime_type: str) -> str:
+    expected_ext = MIME_TO_EXT.get(mime_type, ".webm")
+    safe_name = (filename or "meeting_recording").rsplit("/", 1)[-1].rsplit("\\", 1)[-1].strip()
+    stem = safe_name.rsplit(".", 1)[0] if "." in safe_name else safe_name
+    stem = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in stem).strip("._-") or "meeting_recording"
+    return f"{stem[:80]}{expected_ext}"
+
+
+def _format_whisper_timestamp(seconds: float) -> str:
+    total = max(0, int(seconds))
+    mins, secs = divmod(total, 60)
+    return f"{mins:02d}:{secs:02d}"
+
+
+def _clean_whisper_transcript(payload: dict) -> str:
+    segments = payload.get("segments")
+    if isinstance(segments, list) and segments:
+        lines: list[str] = []
+        last_normalized = ""
+        for seg in segments:
+            if not isinstance(seg, dict):
+                continue
+            text = str(seg.get("text") or "").strip()
+            if not text:
+                continue
+            no_speech = seg.get("no_speech_prob")
+            if isinstance(no_speech, (int, float)) and no_speech > 0.85:
+                continue
+            normalized = text.lower().strip(" .,!?;:\"'")
+            if normalized in HALLUCINATION_PHRASES or (normalized and normalized == last_normalized):
+                continue
+            last_normalized = normalized
+            start = seg.get("start")
+            if isinstance(start, (int, float)):
+                lines.append(f"[{_format_whisper_timestamp(start)}] {text}")
+            else:
+                lines.append(text)
+        if lines:
+            return "\n".join(lines).strip()
+
+    raw_text = str(payload.get("text") or "").strip()
+    if raw_text.lower().strip(" .,!?;:\"'") in HALLUCINATION_PHRASES:
+        return ""
+    return raw_text
+
+
 async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) -> dict:
     """Transcribe supplied audio bytes through configured server-side providers."""
-    async with httpx.AsyncClient(timeout=90.0) as client:
+    clean_mime = (mime_type or "audio/webm").split(";")[0].lower().strip()
+    if clean_mime == "video/webm":
+        clean_mime = "audio/webm"
+    elif clean_mime == "video/mp4":
+        clean_mime = "audio/mp4"
+    upload_name = _normalize_audio_filename(filename, clean_mime)
+
+    async with httpx.AsyncClient(timeout=105.0) as client:
+        # Use Groq Whisper first for fast, accurate transcription with domain
+        # vocabulary and silence-hallucination filtering; fall back to Gemini
+        # multimodal transcription (which can also label speakers).
         groq_key = settings.GROQ_API_KEY.strip()
         if groq_key:
             try:
                 response = await client.post(
                     "https://api.groq.com/openai/v1/audio/transcriptions",
                     headers={"Authorization": f"Bearer {groq_key}"},
-                    data={"model": "whisper-large-v3-turbo", "temperature": "0.0"},
-                    files={"file": (filename, audio, mime_type)},
+                    data={
+                        "model": "whisper-large-v3-turbo",
+                        "temperature": "0.0",
+                        "response_format": "verbose_json",
+                        "prompt": WHISPER_DOMAIN_PROMPT,
+                    },
+                    files={"file": (upload_name, audio, clean_mime)},
                 )
-                if response.is_success and response.json().get("text", "").strip():
-                    return {"text": response.json()["text"].strip(), "model": "whisper-large-v3-turbo"}
-            except httpx.HTTPError:
-                pass
+                if response.is_success:
+                    text = _clean_whisper_transcript(response.json())
+                    if text:
+                        return {"text": text, "model": "whisper-large-v3-turbo"}
+                    logger.warning("Groq Whisper returned an empty or filtered transcript for %s", upload_name)
+                else:
+                    logger.warning("Groq Whisper transcription failed with HTTP %s", response.status_code)
+            except httpx.HTTPError as error:
+                logger.warning("Groq Whisper transcription error (%s)", type(error).__name__)
 
         gemini_key = settings.GEMINI_API_KEY.strip()
         if gemini_key:
@@ -202,8 +307,14 @@ async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) ->
                     headers={"x-goog-api-key": gemini_key},
                     json={
                         "contents": [{"parts": [
-                            {"inlineData": {"mimeType": mime_type, "data": base64.b64encode(audio).decode("ascii")}},
-                            {"text": "Transcribe this university mentorship meeting audio verbatim, separating speakers as [Mentor] and [Student]. Capture the complete recording from beginning to end. Do not summarize or stop after the opening. Return only the transcript."},
+                            {"inlineData": {"mimeType": clean_mime, "data": base64.b64encode(audio).decode("ascii")}},
+                            {"text": (
+                                "Transcribe this university mentorship meeting audio verbatim from beginning to end. "
+                                "Include accurate punctuation and timestamps like [MM:SS] when speakers switch, "
+                                "labeling speakers as [Mentor] and [Student] when distinguishable. "
+                                "Preserve English, Hindi, or Marathi terms faithfully (translate only if unclear). "
+                                "Do not summarize, invent words, or stop early. Return only the transcript."
+                            )},
                         ]}],
                         "generationConfig": {"temperature": 0.1, "maxOutputTokens": 8192},
                     },
@@ -216,7 +327,10 @@ async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) ->
                     ).strip()
                     if text:
                         return {"text": text, "model": "gemini-3.8-flash"}
-            except httpx.HTTPError:
-                pass
+                    logger.warning("Gemini transcription returned an empty transcript for %s", upload_name)
+                else:
+                    logger.warning("Gemini transcription failed with HTTP %s", response.status_code)
+            except httpx.HTTPError as error:
+                logger.warning("Gemini transcription error (%s)", type(error).__name__)
 
     raise HTTPException(status_code=503, detail="Audio transcription service is unavailable or not configured on the server")

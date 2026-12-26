@@ -34,10 +34,10 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     }
 
     pc.onicecandidate = event => {
-        const iceSignal = event.candidate
-            ? { candidate: event.candidate.toJSON() }
-            : { candidate: null, endOfCandidates: true };
-        signaling.sendSignal(remoteId, iceSignal).then(sent => {
+        // Avoid sending endOfCandidates (null) over Firestore because out-of-order
+        // writes can deliver null before the final trickle candidate.
+        if (!event.candidate) return;
+        signaling.sendSignal(remoteId, { candidate: event.candidate.toJSON() }).then(sent => {
             if (!sent) console.error('[WebRTC] ICE update could not be sent to the peer. Check meeting signaling permissions and connectivity.');
         });
     };
@@ -76,10 +76,24 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     async function logGatheredCandidateTypes() {
         try {
             const report = await pc.getStats();
-            const types = [...report.values()]
+            const values = [...report.values()];
+            const types = values
                 .filter(item => item.type === 'local-candidate')
                 .map(item => `${item.candidateType || 'unknown'}/${item.protocol || 'unknown'}`);
+            const pairs = values
+                .filter(item => item.type === 'candidate-pair' && (item.nominated || item.state === 'failed' || item.state === 'succeeded'))
+                .map(pair => {
+                    const local = report.get(pair.localCandidateId);
+                    const remote = report.get(pair.remoteCandidateId);
+                    return `${pair.state || 'unknown'} ${local?.candidateType || '?'}→${remote?.candidateType || '?'} ${local?.protocol || '?'}`;
+                });
             console.info(`[WebRTC] Local candidate types for ${remoteId}: ${[...new Set(types)].join(', ') || 'none'}`);
+            if (pairs.length) {
+                console.info(`[WebRTC] Candidate pairs for ${remoteId}: ${[...new Set(pairs)].join('; ')}`);
+            }
+            if (!types.some(type => type.startsWith('relay/'))) {
+                console.info(`[WebRTC] No TURN relay candidate gathered for ${remoteId}; direct ICE routes only.`);
+            }
         } catch (error) {
             console.info(`[WebRTC] Could not inspect local candidates for ${remoteId}:`, error?.name || 'stats unavailable');
         }
@@ -91,11 +105,11 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         if (onTrackCallback) onTrackCallback(stream);
     };
 
-    async function createOffer() {
-        if (pc.signalingState !== 'stable' || makingOffer) return;
+    async function createOffer(options = undefined) {
+        if (pc.signalingState !== 'stable' || makingOffer || pc.connectionState === 'closed') return;
         try {
             makingOffer = true;
-            await pc.setLocalDescription(await pc.createOffer());
+            await pc.setLocalDescription(await pc.createOffer(options));
             const sent = await signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
             if (!sent) throw new Error('Offer could not be sent to the peer. Check meeting signaling permissions and connectivity.');
         } catch (e) {
@@ -230,17 +244,23 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     }
 
     function restartIce() {
-        // A single deterministic peer starts ICE restarts. If both endpoints
-        // restart together, crossed offers can produce incompatible DTLS roles.
-        if (polite || !pc.restartIce || pc.signalingState !== 'stable' || pc.connectionState === 'closed') {
+        // Keep one deterministic peer as the ICE restart initiator so crossed
+        // restart offers cannot produce incompatible DTLS roles.
+        if (polite || pc.signalingState !== 'stable' || pc.connectionState === 'closed' || makingOffer) {
             return false;
         }
-        pc.restartIce();
+        try {
+            if (pc.restartIce) pc.restartIce();
+        } catch (_) {}
+        // Explicitly send an iceRestart offer because some mobile/WebKit engines
+        // do not fire negotiationneeded promptly after pc.restartIce().
+        createOffer({ iceRestart: true });
         return true;
     }
 
     return {
         pc,
+        polite,
         createOffer,
         handleSignal,
         restartIce,

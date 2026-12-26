@@ -202,14 +202,22 @@ export async function render(container) {
           });
         }
 
+        const countItems = value => {
+          if (Array.isArray(value)) return value.filter(Boolean).length;
+          if (typeof value === 'string') {
+            return value.split('\n').map(l => l.replace(/^\s*[•*-]\s*/, '').trim())
+              .filter(l => l && !/^(?:not recorded|none|n\/a|nil)\.?$/i.test(l)).length;
+          }
+          return 0;
+        };
         recentInsights.push({
           topic: m.type || m.description || 'Mentorship Session',
           issuesSummary: iss,
           riskLevel: rLevel,
-          taskCount: m.aiNotes?.actionItems?.length || (m.report?.actionItems ? 1 : 0),
-          actionCount: m.aiNotes?.remedialMeasures?.length || (m.report?.actionItems ? 1 : 0),
+          taskCount: countItems(m.aiNotes?.tasks) || countItems(m.report?.tasks) || countItems(m.aiNotes?.actionItems),
+          actionCount: countItems(m.aiNotes?.remedialMeasures) || countItems(m.report?.actionItems),
           generatedAt: m.report?.generatedAt || m.aiNotes?.extractedAt || m.scheduledAt,
-          transcriptSource: m.aiNotes?.source || 'whisper+live'
+          transcriptSource: m.aiNotes?.transcriptSource || m.aiNotes?.source || 'stored-recording'
         });
       });
 
@@ -578,10 +586,10 @@ export async function render(container) {
             aiNotes: privateNotesResult?.aiNotes || m.aiNotes || {}
           };
           const studentProfile = students.find(s => s.id === m.studentId) || {};
-          const hasCurrentIssueSummary = Number(meetingData.report?.analysisVersion) >= 2
+          const hasCurrentIssueSummary = Number(meetingData.report?.analysisVersion) >= 3
             && meetingData.report?.issuesDiscussed
             && meetingData.report.issuesDiscussed.trim().length > 4
-            && !/^(n|na|nil|none)$/i.test(meetingData.report.issuesDiscussed.trim());
+            && !/^(n|na|nil|none|not recorded\.?)$/i.test(meetingData.report.issuesDiscussed.trim());
           let reportTranscript = meetingData.report?.transcript || meetingData.aiNotes?.transcript || '';
           if (!hasCurrentIssueSummary && recordingResult?.hasRecording) {
             try {
@@ -735,7 +743,7 @@ export async function render(container) {
 
             const updatedReport = {
               ...(meetingData.report || {}),
-              analysisVersion: 2,
+              analysisVersion: 3,
               issuesDiscussed,
               transcript: reportTranscript,
               extractedSentences: meetingData.report?.extractedSentences || '',
@@ -753,14 +761,18 @@ export async function render(container) {
               topic: m.type || m.description || 'Mentorship Session',
               transcript: reportTranscript,
               issuesDiscussed,
-              actionItems: taskLines.length > 0 ? taskLines : (actionItems ? [actionItems] : []),
+              actionItems: actionItems || taskLines.join('\n'),
+              tasks: taskLines,
               riskLevel,
               confidentialNotes,
+              remarks,
               remedialMeasures: actionItems ? [actionItems] : [],
+              analysisVersion: 3,
               extractedAt: new Date().toISOString()
             };
 
             // Keep reports private on the server; meeting documents contain only student-safe notes.
+            let saveFailed = false;
             try {
               await MeetingService.saveReport(m.id, updatedReport);
               await MeetingService.saveAINotes(m.id, updatedAiNotes);
@@ -769,6 +781,7 @@ export async function render(container) {
                 notes: {
                   ...(m.notes || {}),
                   issuesDiscussed,
+                  actionTaken: actionItems,
                   actionItems,
                   remarks,
                   aiGenerated: true,
@@ -781,15 +794,17 @@ export async function render(container) {
               meetingData.aiNotes = updatedAiNotes;
               m.report = updatedReport;
               m.aiNotes = updatedAiNotes;
-              m.notes = { ...(m.notes || {}), issuesDiscussed, actionItems, remarks };
+              m.notes = { ...(m.notes || {}), issuesDiscussed, actionTaken: actionItems, actionItems, remarks };
             } catch (saveErr) {
-              console.error('Error saving AI report to Firestore:', saveErr);
+              saveFailed = true;
+              console.error('Error saving AI report:', saveErr);
+              showToast(`Report PDF downloaded, but saving failed: ${saveErr.message}`, 'warning');
             }
 
             // Export the saved meeting record.
             exportMeetingSessionReport({ ...meetingData, report: updatedReport });
             modal.style.display = 'none';
-            showToast('Meeting report saved and PDF downloaded.', 'success');
+            if (!saveFailed) showToast('Meeting report saved and PDF downloaded.', 'success');
           });
 
         } catch (err) {

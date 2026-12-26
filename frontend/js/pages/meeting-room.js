@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
-import { createSignaling } from '/js/webrtc/signaling.js?v=2';
-import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=8';
+import { createSignaling } from '/js/webrtc/signaling.js?v=3';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=9';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';
@@ -1023,6 +1023,7 @@ export async function render(container) {
   let waitingList = [];
   let raisedHands = new Set();
   let fullTranscriptLog = [];
+  let lastCaptionSignature = '';
 
   function sameMeetingPerson(left, right) {
     if (left?.userId && right?.userId) return left.userId === right.userId;
@@ -1195,11 +1196,36 @@ export async function render(container) {
     updateGridClass();
   }
 
-  function createPeer(id, name, offer, userId = null) {
+  function removePeer(id) {
+    const existing = peers.get(id);
+    if (existing) {
+      try { existing.close(); } catch (_) {}
+      peers.delete(id);
+    }
+    peerIdentities.delete(id);
+    remoteMediaStreams.delete(id);
+    raisedHands.delete(id);
+    const tile = container.querySelector(`[data-peer="${id}"]`);
+    if (tile) tile.remove();
+    updateGridClass();
+  }
+
+  function createPeer(id, name, offer, userId = null, { replaceExisting = false } = {}) {
     if (peers.has(id)) return peers.get(id);
     const identity = { userId, name: name || 'Participant' };
-    if (participants.some(person => person.id !== id && sameMeetingPerson(person, identity))) return null;
-    if ([...peerIdentities.entries()].some(([peerId, person]) => peerId !== id && sameMeetingPerson(person, identity))) return null;
+    const stalePeerIds = [...peerIdentities.entries()]
+      .filter(([peerId, person]) => peerId !== id && sameMeetingPerson(person, identity))
+      .map(([peerId]) => peerId);
+    if (stalePeerIds.length > 0) {
+      const hasLivePeer = stalePeerIds.some(peerId => {
+        const state = peers.get(peerId)?.pc?.iceConnectionState;
+        return state === 'connected' || state === 'completed' || state === 'checking';
+      });
+      if (!replaceExisting && hasLivePeer) return null;
+      // Clean up stale peer entries from a previous session so reconnects succeed.
+      stalePeerIds.forEach(staleId => removePeer(staleId));
+      participants = participants.filter(person => !stalePeerIds.includes(person.id));
+    }
     peerIdentities.set(id, identity);
     const peer = createPeerConnection(signaling, localStream, id);
     let remoteStream = remoteMediaStreams.get(id);
@@ -1211,17 +1237,42 @@ export async function render(container) {
     let reconnectTimer = null;
     let connectionFailureNotified = false;
 
-    const restartIceOnce = () => {
-      // The peer module assigns one endpoint as the restart initiator.
-      if (restartAttempts >= 1) {
+    const scheduleIceRestart = () => {
+      if (peer.pc.iceConnectionState === 'connected' || peer.pc.iceConnectionState === 'completed' || peer.pc.connectionState === 'closed') {
+        return;
+      }
+      if (restartAttempts >= 2) {
         if (!connectionFailureNotified) {
           connectionFailureNotified = true;
           showToast('Direct media connection failed on this network. A TURN relay may be required.', 'warning');
         }
         return;
       }
-      if (peer.restartIce && !peer.restartIce()) return;
-      restartAttempts += 1;
+      if (peer.polite) {
+        // Polite peer waits briefly for the impolite peer's restart offer before warning.
+        if (!connectionFailureNotified && !reconnectTimer) {
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            const state = peer.pc.iceConnectionState;
+            if (state === 'failed' || state === 'disconnected') {
+              connectionFailureNotified = true;
+              showToast('Direct media connection failed on this network. A TURN relay may be required.', 'warning');
+            }
+          }, 9000);
+        }
+        return;
+      }
+      if (peer.restartIce && peer.restartIce()) {
+        restartAttempts += 1;
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          const state = peer.pc.iceConnectionState;
+          if (state !== 'connected' && state !== 'completed' && state !== 'closed') {
+            scheduleIceRestart();
+          }
+        }, 6500);
+      }
     };
 
     peer.onTrack(stream => {
@@ -1252,12 +1303,12 @@ export async function render(container) {
       } else if (state === 'failed') {
         if (reconnectTimer) clearTimeout(reconnectTimer);
         reconnectTimer = null;
-        restartIceOnce();
+        scheduleIceRestart();
       } else if (state === 'disconnected' && !reconnectTimer) {
         reconnectTimer = setTimeout(() => {
           reconnectTimer = null;
-          if (peer.pc.iceConnectionState === 'disconnected') restartIceOnce();
-        }, 5000);
+          if (peer.pc.iceConnectionState === 'disconnected') scheduleIceRestart();
+        }, 4000);
       }
     });
 
@@ -1325,32 +1376,38 @@ export async function render(container) {
 
   // Live Subtitle Display
   function showLiveSubtitle(speaker, text) {
-    const box = document.getElementById('live-captions-box');
-    if (!box) return;
-    box.style.display = 'flex';
-    box.innerHTML = `
-      <div class="caption-bubble">
-        <span class="caption-speaker">${escapeHtml(speaker)}:</span>
-        <span>${escapeHtml(text)}</span>
-      </div>
-    `;
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return;
+    const signature = `${speaker}:${cleanText.toLowerCase()}`;
+    if (signature === lastCaptionSignature) return;
+    lastCaptionSignature = signature;
 
+    const box = document.getElementById('live-captions-box');
+    if (box) {
+      box.style.display = 'flex';
+      box.innerHTML = `
+        <div class="caption-bubble">
+          <span class="caption-speaker">${escapeHtml(speaker)}:</span>
+          <span>${escapeHtml(cleanText)}</span>
+        </div>
+      `;
+      clearTimeout(box._timer);
+      box._timer = setTimeout(() => {
+        box.style.display = 'none';
+      }, 4500);
+    }
+
+    const timeStr = new Date().toTimeString().slice(0, 5);
     const feed = document.getElementById('transcript-feed');
     const placeholder = document.getElementById('transcript-empty-placeholder');
     if (placeholder) placeholder.remove();
     if (feed) {
       const entry = document.createElement('div');
-      const timeStr = new Date().toTimeString().slice(0, 5);
-      entry.innerHTML = `<strong style="color:#38bdf8;">[${timeStr}] ${escapeHtml(speaker)}:</strong> ${escapeHtml(text)}`;
+      entry.innerHTML = `<strong style="color:#38bdf8;">[${timeStr}] ${escapeHtml(speaker)}:</strong> ${escapeHtml(cleanText)}`;
       feed.appendChild(entry);
       feed.scrollTop = feed.scrollHeight;
     }
-    fullTranscriptLog.push(`[${new Date().toTimeString().slice(0, 5)}] ${speaker}: ${text}`);
-
-    clearTimeout(box._timer);
-    box._timer = setTimeout(() => {
-      box.style.display = 'none';
-    }, 4500);
+    fullTranscriptLog.push(`[${timeStr}] ${speaker}: ${cleanText}`);
   }
 
   function renderRoster(participants = [], waitingList = []) {
@@ -1602,34 +1659,30 @@ export async function render(container) {
       });
 
       signaling.onMessage('peer-joined', message => {
-        // Guard: don't add self or duplicate entries
+        // Guard: don't add self
         if (message.id === signaling.selfId) return;
-        if (participants.some(person => person.id === message.id || sameMeetingPerson(person, message))) return;
+        const staleMatches = participants.filter(person => person.id !== message.id && sameMeetingPerson(person, message));
+        if (staleMatches.length) {
+          // A user refreshed or reconnected with a new signaling ID; replace the stale peer cleanly.
+          staleMatches.forEach(person => removePeer(person.id));
+          participants = participants.filter(person => person.id === signaling.selfId || !sameMeetingPerson(person, message));
+        }
         participants = participants.filter(p => p.id !== message.id);
         participants.push({ id: message.id, userId: message.userId || null, name: message.name, isHost: message.isHost });
         renderRoster(participants, waitingList);
-        createPeer(message.id, message.name, false, message.userId || null);
+        createPeer(message.id, message.name, false, message.userId || null, { replaceExisting: true });
         showToast(`${message.name} joined the meeting`, 'info');
       });
 
       signaling.onMessage('signal', message => {
-        const identity = { userId: message.userId || null, name: message.name || 'Participant' };
-        if (participants.some(person => person.id !== message.from && sameMeetingPerson(person, identity))) return;
         const peer = createPeer(message.from, message.name, false, message.userId || null);
         peer?.handleSignal(message.signal).catch(handleError);
       });
 
       signaling.onMessage('peer-left', message => {
         participants = participants.filter(p => p.id !== message.id);
-        raisedHands.delete(message.id);
         renderRoster(participants, waitingList);
-        peers.get(message.id)?.close();
-        peers.delete(message.id);
-        peerIdentities.delete(message.id);
-        remoteMediaStreams.delete(message.id);
-        const tile = container.querySelector(`[data-peer="${message.id}"]`);
-        if (tile) tile.remove();
-        updateGridClass();
+        removePeer(message.id);
         showToast('A participant left the meeting', 'info');
       });
 
@@ -2081,11 +2134,14 @@ export async function render(container) {
     recognition.lang = 'en-IN';
 
     recognition.onresult = async (event) => {
-      const lastResult = event.results[event.results.length - 1];
-      if (lastResult.isFinal) {
-        const text = lastResult[0].transcript.trim();
+      const startIndex = typeof event.resultIndex === 'number' ? event.resultIndex : Math.max(0, event.results.length - 1);
+      const speakerLabel = `${user.name} (${isMentor ? 'Mentor' : 'Student'})`;
+      for (let i = startIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        if (!result.isFinal) continue;
+        const text = result[0]?.transcript?.trim() || '';
         if (text) {
-          showLiveSubtitle(`${user.name} (You)`, text);
+          showLiveSubtitle(speakerLabel, text);
           await signaling.sendTranscript(text, true);
         }
       }
@@ -2209,15 +2265,19 @@ export async function render(container) {
   let recAudioCtx = null;
   let recAudioDest = null;
   let recStopResolver = null;
+  const connectedRecorderTrackIds = new Set();
 
   function connectRemoteAudioToRecorder(stream) {
     if (!recAudioCtx || !recAudioDest || !stream) return;
     try {
+      if (recAudioCtx.state === 'suspended') recAudioCtx.resume().catch(() => {});
       const audioTracks = stream.getAudioTracks();
-      if (audioTracks && audioTracks.length > 0) {
-        const remoteSource = recAudioCtx.createMediaStreamSource(new MediaStream([audioTracks[0]]));
+      audioTracks.forEach(track => {
+        if (!track || connectedRecorderTrackIds.has(track.id)) return;
+        connectedRecorderTrackIds.add(track.id);
+        const remoteSource = recAudioCtx.createMediaStreamSource(new MediaStream([track]));
         remoteSource.connect(recAudioDest);
-      }
+      });
     } catch (e) {
       console.warn('Could not connect remote audio to recording AudioContext:', e);
     }
@@ -2271,32 +2331,40 @@ export async function render(container) {
     clearInterval(recInterval);
     hideRecBar();
 
-    const mimeType = activeRecMode === 'audio' ? 'audio/webm' : 'video/webm';
-    const ext = activeRecMode === 'audio' ? 'webm' : 'webm';
+    const rawMime = mediaRecorder?.mimeType || (activeRecMode === 'audio' ? 'audio/webm' : 'video/webm');
+    const mimeType = rawMime.split(';')[0] || (activeRecMode === 'audio' ? 'audio/webm' : 'video/webm');
+    const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mp4') ? 'mp4' : 'webm';
     const blob = new Blob(recordedChunks, { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    document.body.appendChild(a);
-    a.style.display = 'none';
-    a.href = url;
+    const hasData = blob.size > 0;
     const cleanTopic = (meeting.type || meeting.description || 'Mentorship_Session').replace(/[^a-zA-Z0-9_-]/g, '_');
-    a.download = `${cleanTopic}_${activeRecMode || 'rec'}_${new Date().toISOString().slice(0, 10)}.${ext}`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const recordingFileName = `${cleanTopic}_${activeRecMode || 'rec'}_${new Date().toISOString().slice(0, 10)}.${ext}`;
 
-    // Save recording blob for AI audio transcription & Drive upload
-    lastRecordingBlob = blob;
-    lastAudioBlob = blob;
+    if (hasData) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      document.body.appendChild(a);
+      a.style.display = 'none';
+      a.href = url;
+      a.download = recordingFileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      a.remove();
+
+      // Save recording blob for AI audio transcription & Drive upload
+      lastRecordingBlob = blob;
+      lastAudioBlob = blob;
+    }
 
     if (recStopResolver) {
-      recStopResolver(blob);
+      recStopResolver(hasData ? blob : null);
       recStopResolver = null;
     }
 
-    if (recordStream) {
+    if (recordStream && recordStream !== localStream) {
       recordStream.getTracks().forEach(t => t.stop());
-      recordStream = null;
     }
+    recordStream = null;
+    connectedRecorderTrackIds.clear();
     if (recAudioCtx) {
       try { recAudioCtx.close(); } catch(e) {}
       recAudioCtx = null;
@@ -2310,9 +2378,14 @@ export async function render(container) {
     const recDriveBadge = document.getElementById('rec-drive-indicator');
     if (recDriveBadge) recDriveBadge.style.display = 'none';
 
-    const recordingFileName = a.download;
     const recordingDuration = recSeconds;
     const recordingMode = activeRecMode;
+    activeRecMode = null;
+
+    if (!hasData) {
+      showToast('No audio data was captured in this recording.', 'warning');
+      return;
+    }
 
     // Log recording in meeting metadata
     const recMeta = {
@@ -2351,8 +2424,6 @@ export async function render(container) {
     if (fullTranscriptLog.length > 0 || lastAudioBlob) {
       showToast('🤖 Session recording captured — AI report will auto-generate when you end the meeting!', 'info');
     }
-
-    activeRecMode = null;
   }
 
   // Start recording for any mode
@@ -2397,19 +2468,23 @@ export async function render(container) {
 
         // Initialize AudioContext to mix local + remote peer microphones into one unified recording stream
         try {
+          connectedRecorderTrackIds.clear();
           recAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (recAudioCtx.state === 'suspended') recAudioCtx.resume().catch(() => {});
           recAudioDest = recAudioCtx.createMediaStreamDestination();
 
           if (recordStream && recordStream.getAudioTracks().length > 0) {
-            const localSource = recAudioCtx.createMediaStreamSource(new MediaStream([recordStream.getAudioTracks()[0]]));
+            const localTrack = recordStream.getAudioTracks()[0];
+            connectedRecorderTrackIds.add(localTrack.id);
+            const localSource = recAudioCtx.createMediaStreamSource(new MediaStream([localTrack]));
             localSource.connect(recAudioDest);
           }
 
           // Connect existing remote participants
           peers.forEach((peer, peerId) => {
-            const peerTile = container.querySelector(`[data-peer="${peerId}"] video`);
-            if (peerTile && peerTile.srcObject) {
-              connectRemoteAudioToRecorder(peerTile.srcObject);
+            const stream = remoteMediaStreams.get(peerId) || container.querySelector(`[data-peer="${peerId}"] video`)?.srcObject;
+            if (stream) {
+              connectRemoteAudioToRecorder(stream);
             }
           });
 
@@ -2562,7 +2637,7 @@ export async function render(container) {
   // AI Auto-Extract to Report handler
   async function triggerAIExtraction() {
     const transcript = fullTranscriptLog.join('\n');
-    const chatMsgs = [...document.querySelectorAll('#chat-messages .chat-msg')].map(el => el.textContent).join('\n');
+    const chatMsgs = [...document.querySelectorAll('#chat-messages .chat-message')].map(el => el.textContent.trim()).filter(Boolean).join('\n');
     const notesEl = document.getElementById('meeting-notes');
     const notes = notesEl ? notesEl.value : '';
     const attendees = participants.map(p => ({ name: p.name || p.displayName || 'Participant', enrollment: p.enrollment || '' }));
@@ -2632,7 +2707,7 @@ export async function render(container) {
 
     try {
       const transcript = fullTranscriptLog.join('\n');
-      const chatMessages = [...document.querySelectorAll('#chat-messages .chat-msg')].map(el => el.textContent).join('\n');
+      const chatMessages = [...document.querySelectorAll('#chat-messages .chat-message')].map(el => el.textContent.trim()).filter(Boolean).join('\n');
       const attendees = participants.map(participant => ({
         name: participant.name || participant.displayName || 'Participant',
         enrollment: participant.enrollment || ''
@@ -4670,9 +4745,23 @@ ${actionSummary}
 
     let combinedTranscript = fullTranscriptLog.join('\n');
     let transcriptSource = fullTranscriptLog.length > 0 ? 'live-captions' : 'session-notes';
-    if (driveFileId) {
+    // Transcribe the in-memory recording directly first (avoids redundant Drive download
+    // latency/failures and ensures fresh audio is transcribed verbatim).
+    if (audioBlob && audioBlob.size > 0) {
       try {
-        showToast('🎙️ Transcribing the complete recording stored for this meeting...', 'info');
+        showToast('🎙️ Transcribing the complete meeting recording...', 'info');
+        const deepTranscript = await AIService.transcribeAudioBlob(audioBlob);
+        if (deepTranscript && deepTranscript.trim().length > 0) {
+          combinedTranscript = deepTranscript.trim();
+          transcriptSource = 'audio+whisper';
+        }
+      } catch (audioErr) {
+        console.warn('Direct audio transcription notice:', audioErr.message);
+      }
+    }
+    if (driveFileId && transcriptSource !== 'audio+whisper') {
+      try {
+        showToast('🎙️ Transcribing the stored meeting recording...', 'info');
         const storedTranscript = await MeetingService.transcribeStoredRecording(meetingId);
         if (storedTranscript?.text?.trim()) {
           combinedTranscript = storedTranscript.text.trim();
@@ -4682,22 +4771,10 @@ ${actionSummary}
         console.warn('Stored recording transcription notice:', storedAudioErr.message);
       }
     }
-    if (audioBlob && transcriptSource !== 'stored-recording') {
-      try {
-        showToast('🎙️ Transcribing the complete local recording...', 'info');
-        const deepTranscript = await AIService.transcribeAudioBlob(audioBlob);
-        if (deepTranscript) {
-          combinedTranscript = deepTranscript;
-          transcriptSource = 'audio+whisper';
-        }
-      } catch (audioErr) {
-        console.warn('Audio transcription notice:', audioErr.message);
-      }
-    }
 
     const notesEl = document.getElementById('meeting-notes');
     const manualNotes = notesEl ? notesEl.value.trim() : '';
-    const chatMsgs = [...document.querySelectorAll('#chat-messages .chat-msg')].map(el => el.textContent).join('\n');
+    const chatMsgs = [...document.querySelectorAll('#chat-messages .chat-message')].map(el => el.textContent.trim()).filter(Boolean).join('\n');
     const attendees = participants.map(p => ({ name: p.name || p.displayName || 'Participant', enrollment: p.enrollment || '' }));
     if (meeting.studentName && !attendees.some(a => a.name === meeting.studentName)) {
       attendees.unshift({ name: meeting.studentName, enrollment: meeting.studentEnrollment || meeting.enrollmentNumber || '' });
@@ -4806,8 +4883,8 @@ ${actionSummary}
       verifiedBy: '',
       hodName: '',
       savedAt: new Date().toISOString(),
-      aiGenerated: true,
-      analysisVersion: 2
+      aiGenerated: !insights.aiFallback,
+      analysisVersion: insights.aiFallback ? 1 : 3
     };
 
     const aiNotes = {
@@ -4815,7 +4892,7 @@ ${actionSummary}
       description: insights.description || meeting.description || '',
       issuesDiscussed: finalIssues,
       transcript: combinedTranscript,
-      extractedSentences: combinedTranscript,
+      extractedSentences: cleanExtractedSentences || finalIssues,
       actionItems: finalActions,
       tasks: finalTasks,
       confidentialObservations: finalConfidential,
@@ -4829,7 +4906,7 @@ ${actionSummary}
       recordingDownloadUrl: driveDownload,
       generatedAt: new Date().toISOString(),
       generatedBy: 'lumina-ai-voice',
-      analysisVersion: 2
+      analysisVersion: insights.aiFallback ? 1 : 3
     };
 
     // Save AI notes and update meeting document

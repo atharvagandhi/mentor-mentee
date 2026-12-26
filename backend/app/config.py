@@ -26,10 +26,11 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = ''
     GEMINI_API_KEY: str = ''
     NVIDIA_API_KEY: str = ''
-    # Optional coturn-compatible REST credentials for WebRTC relay fallback.
+    # Optional coturn-compatible REST credentials or static TURN credentials for WebRTC relay fallback.
     TURN_URLS: str = ''
     TURN_SHARED_SECRET: str = ''
     TURN_USERNAME: str = 'lumina'
+    TURN_CREDENTIAL: str = ''
 
     class Config:
         env_file = ".env"

@@ -412,61 +412,64 @@ ${notes || '(No manual notes)'}
 
 --- EXTRACTION RULES ---
 1. Use only facts explicitly present in the supplied transcript, chat, or faculty notes. Do not infer concerns, attendance, grades, compliance, emotions, or outcomes.
-1a. Summarize the actual problems or concerns as concise issue statements. Do not copy ordinary greetings, explanations, or the full conversation into Issues Discussed.
-2. Do not invent agreed actions, assigned tasks, deadlines, recommendations, or follow-up dates. If none are recorded, write "Not recorded."
-3. Confidential observations may only restate explicit faculty notes. Never infer a student's mental or emotional state from a transcript.
-4. Set risk to HIGH, MEDIUM, or LOW only when that rating is explicitly stated with supporting information in the supplied content. Otherwise use NOT_ASSESSED. Do not recommend escalation unless the source explicitly records it.
-5. Label the output as an AI-assisted draft for human review. Do not claim institutional approval, verification, or compliance.
-6. Format the output strictly under the following markdown section headers:
-
-### 📌 Meeting Agenda & Executive Topic
-[Topic found in the supplied content, or "Not recorded."]
-
-### 🗒️ Meeting Description / Purpose
-[Factual description of the meeting purpose from the supplied description, conversation, or notes; otherwise "Not recorded."]
-
-### ⚠️ Issues Discussed
-[Only issues explicitly raised, or "Not recorded."]
-
-### ✅ Action Items & Remedial Measures
-[Only agreed actions explicitly captured, or "Not recorded."]
-
-### 🎯 Student Tasks
-[Only tasks explicitly assigned in the supplied content, or "Not recorded."]
-
-### 🔒 Confidential Faculty Observations
-[Explicit confidential faculty notes only, or "Not recorded."]
-
-### 🚨 Risk Assessment & Triage
-[State HIGH, MEDIUM, LOW only when explicitly supported; otherwise state NOT_ASSESSED.]
-
-### 📝 Additional Remarks
-[Brief factual remarks only. Do not claim compliance, approval, or verification.]`;
+2. Summarize actual student problems, academic challenges, or concerns as concise issue statements in issuesDiscussed. Never copy greetings, small talk, timestamps, or raw dialogue lines into issuesDiscussed.
+3. Do not invent agreed actions, assigned tasks, deadlines, recommendations, or follow-up dates. If none are recorded, return an empty array or "Not recorded."
+4. confidentialObservations may only restate explicit faculty notes. Never infer a student's mental or emotional state from a transcript.
+5. Set riskLevel to "HIGH", "MEDIUM", or "LOW" only when explicitly supported by facts in the supplied content. Otherwise use "NOT_ASSESSED".
+6. Respond with ONLY one valid JSON object (no markdown fences, no extra prose) with these exact keys:
+{
+  "topic": "concise meeting topic string",
+  "description": "brief factual meeting purpose string",
+  "issuesDiscussed": ["concise issue statement 1", "concise issue statement 2"],
+  "actionItems": ["agreed action or guidance 1"],
+  "tasks": ["explicitly assigned task 1"],
+  "confidentialObservations": "",
+  "riskLevel": "NOT_ASSESSED",
+  "riskSignals": [],
+  "requiresEscalation": false,
+  "remarks": "brief factual remarks or empty string"
+}`;
 
     try {
       const res = await this.chat({
         messages: [{ role: 'user', content: prompt }],
-        temperature: 0.15,
-        maxTokens: 2500
+        temperature: 0.1,
+        maxTokens: 2000
       });
       if (res.model === 'lumina-offline-engine') {
-        return this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic, meetingDescription, studentName });
+        return {
+          ...this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic, meetingDescription, studentName }),
+          aiFallback: true
+        };
       }
       return this._parseExtractedInsights(res.content);
     } catch (e) {
       console.warn('AI extractMeetingInsights fallback:', e);
-      return this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic, meetingDescription, studentName });
+      return {
+        ...this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic, meetingDescription, studentName }),
+        aiFallback: true
+      };
     }
   }
 
   _mergeMeetingInsights(parts = [], meetingTopic = '', meetingDescription = '') {
-    const usable = value => typeof value === 'string' && value.trim() && !/^(?:not recorded|none|n\/a|nil)\.?$/i.test(value.trim());
+    const isPlaceholder = value => {
+      const normalized = String(value || '').replace(/^\s*[•*-]\s*/, '').replace(/[^a-z0-9]+/gi, ' ').trim().toLowerCase();
+      return !normalized || ['not recorded', 'none', 'n a', 'nil', 'no issues recorded', 'no issues were recorded', 'no action items recorded', 'no action items were recorded', 'no substantive issues were recorded during this session'].includes(normalized);
+    };
+    const usable = value => typeof value === 'string' && !isPlaceholder(value);
+    const formatItem = item => {
+      if (item && typeof item === 'object') {
+        return Object.values(item).map(v => String(v || '').trim()).filter(Boolean).join(' — ');
+      }
+      return String(item || '');
+    };
     const uniqueLines = values => {
       const seen = new Set();
-      return values.flatMap(value => String(value || '').split('\n'))
+      return values.flatMap(value => Array.isArray(value) ? value.map(formatItem) : formatItem(value).split('\n'))
         .map(line => line.replace(/^\s*[•*-]\s*/, '').trim())
         .filter(line => {
-          if (!line || /^(?:not recorded|none|n\/a|nil)\.?$/i.test(line)) return false;
+          if (isPlaceholder(line)) return false;
           const key = line.toLocaleLowerCase().replace(/\s+/g, ' ');
           if (seen.has(key)) return false;
           seen.add(key);
@@ -493,7 +496,8 @@ ${notes || '(No manual notes)'}
       remarks: remarks.length ? remarks.map(line => `• ${line}`).join('\n') : '',
       riskLevel,
       riskSignals: signals,
-      requiresEscalation: parts.some(part => part.requiresEscalation === true)
+      requiresEscalation: parts.some(part => part.requiresEscalation === true),
+      aiFallback: parts.length > 0 && parts.every(part => part.aiFallback === true)
     };
   }
 
@@ -517,25 +521,49 @@ ${notes || '(No manual notes)'}
 
     if (!content || typeof content !== 'string') return result;
 
-    // Check if output was returned as raw or fenced JSON
-    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)\s*```/) || content.match(/^\s*(\{[\s\S]*\})\s*$/);
+    // Check if output was returned as raw, fenced, or embedded JSON
+    const normalizeField = (val) => {
+      if (Array.isArray(val)) {
+        return val
+          .map(item => (item && typeof item === 'object' ? Object.values(item).map(v => String(v || '').trim()).filter(Boolean).join(' — ') : String(item || '').trim()))
+          .filter(Boolean)
+          .join('\n');
+      }
+      if (val && typeof val === 'object') {
+        return Object.values(val).map(v => String(v || '').trim()).filter(Boolean).join(' — ');
+      }
+      return String(val || '').trim();
+    };
+    const normalizeList = (val) => {
+      if (Array.isArray(val)) {
+        return val
+          .map(item => (item && typeof item === 'object' ? Object.values(item).map(v => String(v || '').trim()).filter(Boolean).join(' — ') : String(item || '').trim()))
+          .filter(Boolean);
+      }
+      if (typeof val === 'string') {
+        return val.split('\n').map(l => l.replace(/^[\s•\-*\d.)]+/, '').trim()).filter(Boolean);
+      }
+      return [];
+    };
+
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)\s*```/) || content.match(/(\{[\s\S]*\})/);
     if (jsonMatch) {
       try {
         const parsed = JSON.parse(jsonMatch[1]);
         if (parsed && typeof parsed === 'object') {
           return {
-            topic: parsed.topic || parsed.agenda || '',
-            description: parsed.description || parsed.meetingDescription || '',
-            issuesDiscussed: Array.isArray(parsed.issuesDiscussed) ? parsed.issuesDiscussed.join('\n') : (parsed.issuesDiscussed || ''),
-            actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems.join('\n') : (parsed.actionItems || ''),
-            tasks: Array.isArray(parsed.tasks) ? parsed.tasks : (typeof parsed.tasks === 'string' ? parsed.tasks.split('\n').filter(Boolean) : []),
-            confidentialObservations: parsed.confidentialObservations || parsed.privateObservations || '',
-            remarks: parsed.remarks || '',
+            topic: normalizeField(parsed.topic || parsed.agenda),
+            description: normalizeField(parsed.description || parsed.meetingDescription),
+            issuesDiscussed: normalizeField(parsed.issuesDiscussed),
+            actionItems: normalizeField(parsed.actionItems),
+            tasks: normalizeList(parsed.tasks),
+            confidentialObservations: normalizeField(parsed.confidentialObservations || parsed.privateObservations),
+            remarks: normalizeField(parsed.remarks),
             riskLevel: ['HIGH', 'MEDIUM', 'LOW', 'NOT_ASSESSED'].includes(String(parsed.riskLevel || 'NOT_ASSESSED').toUpperCase())
               ? String(parsed.riskLevel || 'NOT_ASSESSED').toUpperCase()
               : 'NOT_ASSESSED',
-            riskSignals: Array.isArray(parsed.riskSignals) ? parsed.riskSignals : [],
-            requiresEscalation: !!parsed.requiresEscalation
+            riskSignals: normalizeList(parsed.riskSignals),
+            requiresEscalation: parsed.requiresEscalation === true
           };
         }
       } catch (e) {
@@ -574,13 +602,15 @@ ${notes || '(No manual notes)'}
       }
     }
 
-    // Multi-delimiter section splitting: matches ###, ##, #, or **Header** or Header:
-    const sectionRegex = /(?:^|\n)(?:#{1,3}\s*|\*{2}\s*(?:\d+[.)]\s*)?)([^:\n\*\#]+?)(?:\*{2})?\s*(?:\n|:)/g;
+    // Multi-delimiter section splitting: matches markdown headings (###, ##, #)
+    // and standalone bold heading lines without slicing inline bullet labels.
+    const sectionRegex = /(?:^|\n)(?:#{1,3}\s+([^\n]+)|\*{2}(?:\d+[.)]\s*)?([^:\n*#]{2,60}?)\*{2}\s*:?)(?=\n|$)/g;
     const matches = [];
     let match;
     while ((match = sectionRegex.exec(content)) !== null) {
       matches.push({
-        header: match[1].trim().toLowerCase(),
+        header: (match[1] || match[2] || '').trim().toLowerCase(),
+        startIndex: match.index,
         index: match.index + match[0].length
       });
     }
@@ -588,7 +618,7 @@ ${notes || '(No manual notes)'}
     if (matches.length > 0) {
       for (let i = 0; i < matches.length; i++) {
         const current = matches[i];
-        const nextIndex = i < matches.length - 1 ? matches[i + 1].index - matches[i + 1].header.length - 4 : content.length;
+        const nextIndex = i < matches.length - 1 ? matches[i + 1].startIndex : content.length;
         const body = content.slice(current.index, nextIndex).trim().replace(/^\*+|\*+$/g, '').trim();
         const header = current.header;
 
