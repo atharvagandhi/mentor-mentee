@@ -1,4 +1,8 @@
 import os
+import base64
+import hashlib
+import hmac
+import time
 from datetime import datetime
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -10,12 +14,31 @@ from app.firebase.client import firebase_auth
 from app.core.exceptions import NotFoundException, ForbiddenException, ServiceUnavailableException, BadRequestException
 from app.schemas.ai_notes import AINotesRequest
 from app.utils.helpers import get_timestamp
+from app.config import settings
 from app.services.allocation_service import AllocationService
 from app.services.intervention_service import ensure_student_support_meeting, support_signals
 from firebase_admin import firestore as admin_firestore
 from uuid import uuid4
 
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
+
+
+@router.get("/ice-servers")
+def get_meeting_ice_servers(user=Depends(get_current_user)):
+    """Return public STUN servers and short-lived TURN REST credentials when configured."""
+    ice_servers = [
+        {"urls": "stun:stun.l.google.com:19302"},
+        {"urls": "stun:stun1.l.google.com:19302"},
+    ]
+    urls = [value.strip() for value in settings.TURN_URLS.split(",") if value.strip()]
+    secret = settings.TURN_SHARED_SECRET.strip()
+    if urls and secret:
+        username = f"{int(time.time()) + 3600}:{settings.TURN_USERNAME.strip() or user['uid']}"
+        credential = base64.b64encode(
+            hmac.new(secret.encode("utf-8"), username.encode("utf-8"), hashlib.sha1).digest()
+        ).decode("ascii")
+        ice_servers.append({"urls": urls, "username": username, "credential": credential})
+    return {"iceServers": ice_servers, "turnEnabled": len(ice_servers) > 2}
 
 
 @router.post("/students/{student_id}/attendance-intervention")

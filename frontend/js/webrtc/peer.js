@@ -4,8 +4,16 @@
  */
 import { STUN_SERVERS } from '/js/config.js';
 
+let activeIceServers = STUN_SERVERS.iceServers;
+
+export function setMeetingIceServers(iceServers) {
+    if (Array.isArray(iceServers) && iceServers.some(server => server?.urls)) {
+        activeIceServers = iceServers;
+    }
+}
+
 export function createPeerConnection(signaling, localStream, remoteId) {
-    const pc = new RTCPeerConnection(STUN_SERVERS);
+    const pc = new RTCPeerConnection({ ...STUN_SERVERS, iceServers: activeIceServers });
     const pendingCandidates = [];
     let onTrackCallback = null;
     let makingOffer = false;
@@ -44,6 +52,24 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         } finally {
             makingOffer = false;
         }
+    }
+
+    pc.onnegotiationneeded = () => {
+        createOffer();
+    };
+
+    async function addOrReplaceTrack(track, stream) {
+        if (!track) return;
+        const sender = pc.getSenders().find(item => item.track?.kind === track.kind);
+        if (sender) {
+            await sender.replaceTrack(track);
+            return;
+        }
+        const trackStream = stream?.getTracks?.().includes(track) ? stream : new MediaStream([track]);
+        pc.addTrack(track, trackStream);
+        // addTrack raises negotiationneeded. The handler above creates the
+        // required offer so permission retries and late screen/camera starts
+        // become visible to the remote peer.
     }
 
     async function addCandidateSafely(candidateData) {
@@ -111,17 +137,9 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     }
 
     function replaceVideoTrack(track) {
-        if (!track) return Promise.resolve();
         const sender = pc.getSenders().find(item => item.track?.kind === 'video');
-        if (sender) {
-            return sender.replaceTrack(track);
-        } else if (localStream) {
-            try {
-                pc.addTrack(track, localStream);
-            } catch (e) {
-                console.warn('[WebRTC] addTrack error:', e);
-            }
-        }
+        if (sender) return sender.replaceTrack(track || null);
+        if (track) return addOrReplaceTrack(track, localStream);
         return Promise.resolve();
     }
 
@@ -129,6 +147,7 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         pc,
         createOffer,
         handleSignal,
+        addOrReplaceTrack,
         replaceVideoTrack,
         onTrack(callback) { onTrackCallback = callback; },
         close() { pc.close(); }

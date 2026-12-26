@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
 import { createSignaling } from '/js/webrtc/signaling.js';
-import { createPeerConnection } from '/js/webrtc/peer.js';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';
@@ -1461,6 +1461,13 @@ export async function render(container) {
 
   async function init() {
     try {
+      try {
+        const { api } = await import('/js/api.js');
+        const iceConfig = await api.get('/meetings/ice-servers');
+        if (Array.isArray(iceConfig?.iceServers)) setMeetingIceServers(iceConfig.iceServers);
+      } catch (iceError) {
+        console.info('[WebRTC] TURN configuration unavailable; using STUN fallback.', iceError?.message || iceError);
+      }
       if (!localStream) localStream = await getLocalStream();
       addVideo('local', `${user.name} (You)`, localStream, true, isMentor);
 
@@ -1814,13 +1821,9 @@ export async function render(container) {
         if (newTrack) {
           if (!localStream) localStream = new MediaStream();
           localStream.addTrack(newTrack);
-          peers.forEach(peer => {
-            if (peer.pc && typeof peer.pc.addTrack === 'function') {
-              try { peer.pc.addTrack(newTrack, localStream); } catch (e) {}
-            }
-          });
+          await Promise.all([...peers.values()].map(peer => peer.addOrReplaceTrack(newTrack, localStream)));
           event.currentTarget.classList.remove('active');
-          showToast('Microphone connected', 'success');
+          showToast('Microphone connected. Your voice is being sent to meeting participants.', 'success');
         }
       } catch (err) {
         showToast('Microphone access is blocked. Allow it in browser site settings, then click Mic to retry.', 'warning');
@@ -1849,11 +1852,7 @@ export async function render(container) {
         if (newTrack) {
           if (!localStream) localStream = new MediaStream();
           localStream.addTrack(newTrack);
-          peers.forEach(peer => {
-            if (peer.pc && typeof peer.pc.addTrack === 'function') {
-              try { peer.pc.addTrack(newTrack, localStream); } catch (e) {}
-            }
-          });
+          await Promise.all([...peers.values()].map(peer => peer.addOrReplaceTrack(newTrack, localStream)));
           event.currentTarget.classList.remove('active');
           const localTile = container.querySelector('[data-peer="local"]');
           if (localTile) {
