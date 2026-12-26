@@ -112,7 +112,7 @@ class AIAssistantWidget {
 
     this.container.innerHTML = `
       <!-- Floating Action Button -->
-      <button class="lumina-ai-fab" id="lumina-ai-fab-btn" title="Open Lumina AI Copilot (Ctrl + /)">
+      <button class="lumina-ai-fab" id="lumina-ai-fab-btn" aria-label="Open Lumina AI Copilot" title="Open Lumina AI Copilot (Ctrl + /)">
         <div class="lumina-ai-fab-icon-wrap">
           <div class="lumina-ai-fab-pulse"></div>
           <i class="ph-fill ph-sparkle"></i>

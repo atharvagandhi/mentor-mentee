@@ -115,6 +115,17 @@ function readTokenClaims(token) {
   }
 }
 
+function hasCurrentAccountClaims(claims, knownRole) {
+  const role = String(knownRole || claims?.role || '').toUpperCase();
+  if (!role || claims?.role !== role || claims.platform_approved !== true ||
+      Number(claims.platform_claim_version) !== PLATFORM_CLAIM_VERSION) return false;
+  if (role === 'ADMIN') return claims.admin === true;
+  if (['DEAN', 'HOD', 'SECTION_HEAD', 'MENTOR'].includes(role)) {
+    return claims.platform_role === role;
+  }
+  return true;
+}
+
 async function applyMigratedClaims(token) {
   const migration = await request('/api/auth/bootstrap-claims', {
     method: 'POST',
@@ -143,28 +154,21 @@ async function clearRejectedSession() {
 }
 
 async function requestCurrentProfile() {
-  const currentToken = await getIdToken();
+  // Refresh Firebase's cached token before the first protected API request so
+  // recently updated account claims do not produce a visible 403 on startup.
+  const currentToken = await getIdToken(true);
   const currentClaims = readTokenClaims(currentToken);
-  if (currentToken && Number(currentClaims?.platform_claim_version || 0) < PLATFORM_CLAIM_VERSION) {
+  const cachedRole = getUserProfile()?.role;
+  if (currentToken && !hasCurrentAccountClaims(currentClaims, cachedRole)) {
     await applyMigratedClaims(currentToken);
   }
 
   try {
     return await request('/api/auth/me');
   } catch (error) {
-    if (error.status !== 403) throw error;
-
-    // An administrator may have refreshed claims since this Firebase token was
-    // issued. Refresh once before attempting the server-verified legacy migration.
-    const refreshedToken = await getIdToken(true);
-    if (!refreshedToken) throw error;
-    try {
-      return await request('/api/auth/me');
-    } catch (retryError) {
-      if (retryError.status !== 403) throw retryError;
-      await applyMigratedClaims(refreshedToken);
-      return request('/api/auth/me');
-    }
+    if (error.status !== 403 || !currentToken) throw error;
+    await applyMigratedClaims(currentToken);
+    return request('/api/auth/me');
   }
 }
 

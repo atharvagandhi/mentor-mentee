@@ -662,6 +662,21 @@
   }
 }
 
+@media (max-width: 380px) {
+  .lumina-ai-fab {
+    right: 12px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+  .lumina-ai-fab > span { display: none; }
+}
+
 /* ─── Markdown Tables in AI Output ────────────────────────────────────────── */
 .ai-table-wrap {
   width: 100%;

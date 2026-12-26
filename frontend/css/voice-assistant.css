@@ -82,3 +82,23 @@
     max-height: min(60vh, 520px);
   }
 }
+
+@media (max-width: 380px) {
+  #lumina-voice-assistant {
+    left: 12px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .lumina-voice-launcher {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+  .lumina-voice-launcher span { display: none; }
+  .lumina-voice-panel {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    max-height: min(60vh, 520px);
+  }
+}
