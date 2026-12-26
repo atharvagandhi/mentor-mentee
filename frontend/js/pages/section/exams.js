@@ -92,6 +92,77 @@ function summarizeResults(results, students) {
   };
 }
 
+function summarizeExamBreakdown(results, students) {
+  const activeStudents = students.filter(student => !['PENDING', 'REJECTED', 'DISABLED', 'SUSPENDED'].includes(String(student.status || '').toUpperCase()) && student.isApproved !== false);
+  const studentById = new Map(activeStudents.map(student => [student.id, student]));
+  const groups = new Map();
+  for (const result of results) {
+    const student = studentById.get(result.studentId);
+    if (!student) continue;
+    const schoolName = result.schoolName || student.schoolName || result.schoolId || student.schoolId || 'School not set';
+    const department = result.department || student.department || 'Department not set';
+    const course = result.course || student.course || student.program || 'Course not set';
+    const className = result.className || student.className || student.class || 'Class not set';
+    const year = result.yearLabel || student.yearLabel || yearLabel(result.year || student.year, student.durationYears) || (result.year || student.year ? `Year ${result.year || student.year}` : 'Year not set');
+    const examName = String(result.examName || '').trim() || 'Exam label missing';
+    const academicYear = String(result.academicYear || '').trim() || 'Academic year not set';
+    const semesterNumberValue = Number(result.semesterNumber) || semesterNumber(result.semester);
+    const semester = result.semester || (semesterNumberValue ? `Semester ${semesterNumberValue}` : 'Semester not set');
+    const schoolKey = String(result.schoolId || student.schoolId || schoolName).toLowerCase();
+    const departmentKey = String(result.departmentId || student.departmentId || department).toLowerCase();
+    const classKey = String(result.classId || student.classId || className).toLowerCase();
+    const courseKey = course.toLowerCase();
+    const groupKey = JSON.stringify([schoolKey, departmentKey, classKey, courseKey, year.toLowerCase(), examName.toLowerCase(), academicYear.toLowerCase(), semesterNumberValue || semester.toLowerCase()]);
+    const group = groups.get(groupKey) || {
+      schoolKey, schoolName, departmentKey, department, departmentOptionLabel: `${department} — ${schoolName}`,
+      classKey, className, classOptionLabel: `${className} — ${department} — ${schoolName}`, course, year,
+      examName, academicYear, semester, studentIds: new Set(), assessedIds: new Set(), marksTotal: 0
+    };
+    group.studentIds.add(student.id);
+    const marks = (Array.isArray(result.subjects) ? result.subjects : [])
+      .map(subject => subject?.marks === null || subject?.marks === undefined || subject?.marks === '' ? NaN : Number(subject.marks))
+      .filter(mark => Number.isFinite(mark) && mark >= 0 && mark <= 100);
+    if (marks.length && !group.assessedIds.has(student.id)) {
+      group.marksTotal += marks.reduce((sum, mark) => sum + mark, 0) / marks.length;
+      group.assessedIds.add(student.id);
+    }
+    groups.set(groupKey, group);
+  }
+  return [...groups.values()].map(group => ({
+    ...group,
+    studentCount: group.studentIds.size,
+    assessedCount: group.assessedIds.size,
+    averageMarks: group.assessedIds.size ? group.marksTotal / group.assessedIds.size : null
+  })).sort((a, b) => a.schoolName.localeCompare(b.schoolName) || a.department.localeCompare(b.department) || a.className.localeCompare(b.className) || a.course.localeCompare(b.course) || a.academicYear.localeCompare(b.academicYear) || a.semester.localeCompare(b.semester) || a.examName.localeCompare(b.examName));
+}
+
+function renderExamBreakdown(rows, container) {
+  const value = id => container.querySelector(`#${id}`)?.value || '';
+  const filters = {
+    schoolKey: value('exam-scope-school'),
+    departmentKey: value('exam-scope-department'),
+    classKey: value('exam-scope-class'),
+    examName: value('exam-scope-exam'),
+    academicYear: value('exam-scope-year'),
+    semester: value('exam-scope-semester')
+  };
+  const visible = rows.filter(row => Object.entries(filters).every(([key, selected]) => !selected || String(row[key]).toLowerCase() === selected.toLowerCase()));
+  const target = container.querySelector('#exam-breakdown-table');
+  const summary = container.querySelector('#exam-breakdown-summary');
+  if (summary) summary.textContent = `${visible.length} class / exam group${visible.length === 1 ? '' : 's'} · ${visible.reduce((sum, row) => sum + row.studentCount, 0)} student result entries`;
+  if (!target) return;
+  target.innerHTML = visible.length ? `<div style="max-height:420px;overflow:auto;"><table class="data-table"><thead><tr><th>College / School</th><th>Department</th><th>Class</th><th>Course / Year</th><th>Exam</th><th>Academic year</th><th>Semester</th><th>Marks assessed</th><th>Average</th></tr></thead><tbody>${visible.map(row => `<tr><td>${escapeHtml(row.schoolName)}</td><td>${escapeHtml(row.department)}</td><td>${escapeHtml(row.className)}</td><td>${escapeHtml(row.course)}<div style="font-size:.72rem;color:var(--text-muted);">${escapeHtml(row.year)}</div></td><td><strong>${escapeHtml(row.examName)}</strong></td><td>${escapeHtml(row.academicYear)}</td><td>${escapeHtml(row.semester)}</td><td>${row.assessedCount} / ${row.studentCount}</td><td>${row.averageMarks === null ? '—' : `${row.averageMarks.toFixed(1)}%`}</td></tr>`).join('')}</tbody></table></div>` : '<p style="margin:0;color:var(--text-muted);font-size:.84rem;">No exam results match these filters.</p>';
+}
+
+function buildExamFilterOptions(rows, key, label) {
+  const values = new Map();
+  rows.forEach(row => {
+    const value = String(row[key] || '');
+    if (value && !values.has(value.toLowerCase())) values.set(value.toLowerCase(), { value, label: row[label] || value });
+  });
+  return [...values.values()].sort((a, b) => a.label.localeCompare(b.label)).map(item => `<option value="${escapeHtml(item.value)}">${escapeHtml(item.label)}</option>`).join('');
+}
+
 function isYearDown(student) {
   return Boolean(student && (student.yearDown === true || String(student.academicStanding || '').toUpperCase() === 'YEAR_DOWN'));
 }
@@ -176,6 +247,7 @@ export async function render(container) {
     ResultService.getAll().catch(error => { console.warn('Published results could not be loaded for analysis:', error); return []; })
   ]);
   const analysis = summarizeResults(results, allStudents);
+  const examBreakdown = summarizeExamBreakdown(results, allStudents);
   const activeStudents = allStudents.filter(student => !['PENDING', 'REJECTED', 'DISABLED', 'SUSPENDED'].includes(String(student.status || '').toUpperCase()) && student.isApproved !== false);
   const progressionCandidates = activeStudents.filter(student => Number(student.backlogs) > 0 || isYearDown(student));
   let rowsToImport = [];
@@ -186,6 +258,18 @@ export async function render(container) {
         ${createHeader('Manage Marks', user)}
         <div class="page-content"><div class="dashboard-container">
           <div style="margin-bottom:16px;"><h2 style="margin:0 0 4px;">Enter marks</h2><p style="margin:0;color:var(--text-muted);">Upload a results file, review the preview, then publish the ready records.</p></div>
+          <div class="card" style="padding:20px;margin-bottom:18px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px;"><div><h3 style="margin:0;">Exam marks by college, department and class</h3><p style="margin:5px 0 0;color:var(--text-secondary);font-size:.82rem;">Every published exam is grouped by academic year, semester, course and class. Averages are calculated from each student’s recorded subject marks.</p></div><span id="exam-breakdown-summary" class="badge badge-info"></span></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-bottom:13px;">
+              <select class="form-select" id="exam-scope-school"><option value="">All colleges / schools</option>${buildExamFilterOptions(examBreakdown, 'schoolKey', 'schoolName')}</select>
+              <select class="form-select" id="exam-scope-department"><option value="">All departments</option>${buildExamFilterOptions(examBreakdown, 'departmentKey', 'departmentOptionLabel')}</select>
+              <select class="form-select" id="exam-scope-class"><option value="">All classes</option>${buildExamFilterOptions(examBreakdown, 'classKey', 'classOptionLabel')}</select>
+              <select class="form-select" id="exam-scope-exam"><option value="">All exams</option>${buildExamFilterOptions(examBreakdown, 'examName', 'examName')}</select>
+              <select class="form-select" id="exam-scope-year"><option value="">All academic years</option>${buildExamFilterOptions(examBreakdown, 'academicYear', 'academicYear')}</select>
+              <select class="form-select" id="exam-scope-semester"><option value="">All semesters</option>${buildExamFilterOptions(examBreakdown, 'semester', 'semester')}</select>
+            </div>
+            <div id="exam-breakdown-table"></div>
+          </div>
           <details style="margin-bottom:18px;border:1px solid var(--border);border-radius:10px;padding:12px;">
             <summary style="cursor:pointer;font-size:.86rem;font-weight:600;">More results and progression tools</summary>
             <div style="margin-top:14px;">
@@ -222,8 +306,8 @@ export async function render(container) {
               <button class="btn btn-secondary btn-sm" id="download-result-template">Download template</button>
             </div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;max-width:700px;margin-bottom:14px;">
-              <div class="form-group" style="margin:0;"><label class="form-label">Exam / result label</label><input class="form-input" id="exam-name" placeholder="End Semester Examination"></div>
-              <div class="form-group" style="margin:0;"><label class="form-label">Academic year</label><input class="form-input" id="result-academic-year" value="${escapeHtml(config.activeAcademicYear || '')}" placeholder="2026-27"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Exam / result label <span style="color:var(--danger);">*</span></label><input class="form-input" id="exam-name" placeholder="Mid-Semester, End-Semester, Backlog, etc."></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Academic year <span style="color:var(--danger);">*</span></label><input class="form-input" id="result-academic-year" value="${escapeHtml(config.activeAcademicYear || '')}" placeholder="2026-27"></div>
             </div>
             <input type="file" id="results-file" aria-label="Choose results file" data-voice-name="Choose results file" accept=".csv,.xlsx,.xls" class="form-input" style="max-width:480px;">
             <div id="results-preview" style="margin-top:16px;"></div>
@@ -232,6 +316,10 @@ export async function render(container) {
         </div></div>
       </div>
     </div>`;
+  ['exam-scope-school', 'exam-scope-department', 'exam-scope-class', 'exam-scope-exam', 'exam-scope-year', 'exam-scope-semester'].forEach(id => {
+    container.querySelector(`#${id}`)?.addEventListener('change', () => renderExamBreakdown(examBreakdown, container));
+  });
+  renderExamBreakdown(examBreakdown, container);
   const progressionWrap = container.querySelector('#exam-progression-queue');
   const renderProgressionQueue = () => {
     const candidates = activeStudents.filter(student => Number(student.backlogs) > 0 || isYearDown(student));
@@ -390,7 +478,7 @@ export async function render(container) {
         return { ...row, student, error };
       });
       const ready = rowsToImport.filter(row => !row.error).length;
-      preview.innerHTML = `<p style="margin:0 0 8px;font-weight:600;">${ready} ready · ${rowsToImport.length - ready} skipped</p><div style="max-height:320px;overflow:auto;"><table class="data-table"><thead><tr><th>Student</th><th>Course / Year</th><th>Semester</th><th>SGPA</th><th>CGPA</th><th>Backlogs</th><th>Status</th></tr></thead><tbody>${rowsToImport.map(row => `<tr><td>${escapeHtml(row.student?.name || row.enrollmentNumber)}</td><td>${escapeHtml(row.student?.course || row.student?.program || '—')} · ${escapeHtml(yearLabel(row.student?.year, row.student?.durationYears) || '—')}</td><td>${escapeHtml(row.semester)}</td><td>${escapeHtml(row.sgpa || '—')}</td><td>${escapeHtml(row.cgpa || '—')}</td><td>${escapeHtml(row.backlogs || '—')}</td><td><span class="badge ${row.error ? 'badge-warning' : 'badge-success'}">${escapeHtml(row.error || 'Ready')}</span></td></tr>`).join('')}</tbody></table></div>`;
+      preview.innerHTML = `<p style="margin:0 0 8px;font-weight:600;">${ready} ready · ${rowsToImport.length - ready} skipped</p><div style="max-height:320px;overflow:auto;"><table class="data-table"><thead><tr><th>Student</th><th>College / Department</th><th>Class / Course</th><th>Exam</th><th>Academic year</th><th>Semester</th><th>Subject marks</th><th>Status</th></tr></thead><tbody>${rowsToImport.map(row => `<tr><td>${escapeHtml(row.student?.name || row.enrollmentNumber)}<div style="font-size:.7rem;color:var(--text-muted);">${escapeHtml(row.enrollmentNumber)}</div></td><td>${escapeHtml(row.student?.schoolName || row.student?.schoolId || 'School not set')}<div style="font-size:.7rem;color:var(--text-muted);">${escapeHtml(row.student?.department || 'Department not set')}</div></td><td>${escapeHtml(row.student?.className || row.student?.class || 'Class not set')}<div style="font-size:.7rem;color:var(--text-muted);">${escapeHtml(row.student?.course || row.student?.program || 'Course not set')} · ${escapeHtml(yearLabel(row.student?.year, row.student?.durationYears) || 'Year not set')}</div></td><td>${escapeHtml(row.examName || container.querySelector('#exam-name').value.trim() || 'Exam required')}</td><td>${escapeHtml(row.academicYear || container.querySelector('#result-academic-year').value.trim() || config.activeAcademicYear || 'Year required')}</td><td>${escapeHtml(row.semester)}</td><td>${row.subjects.length ? `${row.subjects.length} subject(s)` : 'Summary metrics'}</td><td><span class="badge ${row.error ? 'badge-warning' : 'badge-success'}">${escapeHtml(row.error || 'Ready')}</span></td></tr>`).join('')}</tbody></table></div>`;
       publish.disabled = ready === 0;
     } catch (error) {
       preview.innerHTML = `<p class="text-danger">${escapeHtml(error.message || 'Could not read file.')}</p>`;
@@ -405,6 +493,16 @@ export async function render(container) {
     let failed = 0;
     const examName = container.querySelector('#exam-name').value.trim();
     const academicYear = container.querySelector('#result-academic-year').value.trim() || config.activeAcademicYear || '';
+    if (ready.some(row => !(row.examName || examName).trim())) {
+      showToast('Enter an exam label or include examName in every results row.', 'warning');
+      publish.disabled = false;
+      return;
+    }
+    if (ready.some(row => !(row.academicYear || academicYear).trim())) {
+      showToast('Enter an academic year or include academicYear in every results row.', 'warning');
+      publish.disabled = false;
+      return;
+    }
     for (const row of ready) {
       try {
         await ResultService.save({
@@ -417,5 +515,6 @@ export async function render(container) {
     }
     publish.disabled = false;
     showToast(`${saved} result record(s) published${failed ? `, ${failed} failed` : ''}.`, saved ? 'success' : 'error');
+    if (saved) await render(container);
   });
 }
