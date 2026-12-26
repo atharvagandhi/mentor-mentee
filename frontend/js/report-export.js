@@ -1029,7 +1029,9 @@ export async function exportMeetingSessionReport(meeting) {
       enrollment: a.enrollmentNumber || a.enrollment || a.prn || '—',
       joinedAt: a.joinedAt || null,
       leftAt: a.leftAt || null,
-      durationSeconds: a.durationSeconds ?? (a.joinedAt && a.leftAt ? Math.max(0, Math.floor((new Date(a.leftAt) - new Date(a.joinedAt)) / 1000)) : null)
+      durationSeconds: a.durationSeconds ?? (a.joinedAt
+        ? Math.max(0, Math.floor(((a.leftAt ? new Date(a.leftAt) : new Date()) - new Date(a.joinedAt)) / 1000))
+        : null)
     }));
   } else if (Array.isArray(rpt.students) && rpt.students.length > 0) {
     studentsList = rpt.students.filter(s => !isPlaceholderStudent(s.name || s.studentName));

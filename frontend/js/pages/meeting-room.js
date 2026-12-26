@@ -3335,7 +3335,7 @@ export async function render(container) {
         const end = attendee.leftAt ? new Date(attendee.leftAt).getTime() : NaN;
         const duration = Number.isFinite(Number(attendee.durationSeconds))
           ? Number(attendee.durationSeconds)
-          : Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, Math.floor((end - start) / 1000)) : '';
+          : Number.isFinite(start) ? Math.max(0, Math.floor(((Number.isFinite(end) ? end : Date.now()) - start) / 1000)) : '';
         const status = attendee.status || (attendee.attended === true ? 'ATTENDED' : attendee.joinedAt ? 'JOINED' : 'NOT RECORDED');
         return [attendee.name || attendee.studentName || 'Participant', attendee.role || '', attendee.joinedAt || '', attendee.leftAt || '', duration, status];
       }) : [['No attendance events recorded', '', '', '', '', 'NOT RECORDED']])
