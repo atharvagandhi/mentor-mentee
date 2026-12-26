@@ -151,6 +151,8 @@ function renderExamBreakdown(rows, container) {
   const summary = container.querySelector('#exam-breakdown-summary');
   if (summary) summary.textContent = `${visible.length} class / exam group${visible.length === 1 ? '' : 's'} · ${visible.reduce((sum, row) => sum + row.studentCount, 0)} student result entries`;
   if (!target) return;
+  const exportButton = container.querySelector('#exam-breakdown-export');
+  if (exportButton) exportButton.disabled = visible.length === 0;
   target.innerHTML = visible.length ? `<div style="max-height:420px;overflow:auto;"><table class="data-table"><thead><tr><th>College / School</th><th>Department</th><th>Class</th><th>Course / Year</th><th>Exam</th><th>Academic year</th><th>Semester</th><th>Marks assessed</th><th>Average</th></tr></thead><tbody>${visible.map(row => `<tr><td>${escapeHtml(row.schoolName)}</td><td>${escapeHtml(row.department)}</td><td>${escapeHtml(row.className)}</td><td>${escapeHtml(row.course)}<div style="font-size:.72rem;color:var(--text-muted);">${escapeHtml(row.year)}</div></td><td><strong>${escapeHtml(row.examName)}</strong></td><td>${escapeHtml(row.academicYear)}</td><td>${escapeHtml(row.semester)}</td><td>${row.assessedCount} / ${row.studentCount}</td><td>${row.averageMarks === null ? '—' : `${row.averageMarks.toFixed(1)}%`}</td></tr>`).join('')}</tbody></table></div>` : '<p style="margin:0;color:var(--text-muted);font-size:.84rem;">No exam results match these filters.</p>';
 }
 
@@ -259,7 +261,7 @@ export async function render(container) {
         <div class="page-content"><div class="dashboard-container">
           <div style="margin-bottom:16px;"><h2 style="margin:0 0 4px;">Enter marks</h2><p style="margin:0;color:var(--text-muted);">Upload a results file, review the preview, then publish the ready records.</p></div>
           <div class="card" style="padding:20px;margin-bottom:18px;">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px;"><div><h3 style="margin:0;">Exam marks by college, department and class</h3><p style="margin:5px 0 0;color:var(--text-secondary);font-size:.82rem;">Every published exam is grouped by academic year, semester, course and class. Averages are calculated from each student’s recorded subject marks.</p></div><span id="exam-breakdown-summary" class="badge badge-info"></span></div>
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px;"><div><h3 style="margin:0;">Exam marks by college, department and class</h3><p style="margin:5px 0 0;color:var(--text-secondary);font-size:.82rem;">Every published exam is grouped by academic year, semester, course and class. Averages are calculated from each student’s recorded subject marks.</p></div><div style="display:flex;gap:8px;align-items:center;"><span id="exam-breakdown-summary" class="badge badge-info"></span><button id="exam-breakdown-export" class="btn btn-secondary btn-sm" disabled>Export CSV</button></div></div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-bottom:13px;">
               <select class="form-select" id="exam-scope-school"><option value="">All colleges / schools</option>${buildExamFilterOptions(examBreakdown, 'schoolKey', 'schoolName')}</select>
               <select class="form-select" id="exam-scope-department"><option value="">All departments</option>${buildExamFilterOptions(examBreakdown, 'departmentKey', 'departmentOptionLabel')}</select>
@@ -318,6 +320,30 @@ export async function render(container) {
     </div>`;
   ['exam-scope-school', 'exam-scope-department', 'exam-scope-class', 'exam-scope-exam', 'exam-scope-year', 'exam-scope-semester'].forEach(id => {
     container.querySelector(`#${id}`)?.addEventListener('change', () => renderExamBreakdown(examBreakdown, container));
+  });
+  container.querySelector('#exam-breakdown-export')?.addEventListener('click', () => {
+    const csvCell = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const visibleRows = examBreakdown.filter(row => {
+      const selections = {
+        schoolKey: container.querySelector('#exam-scope-school')?.value || '',
+        departmentKey: container.querySelector('#exam-scope-department')?.value || '',
+        classKey: container.querySelector('#exam-scope-class')?.value || '',
+        examName: container.querySelector('#exam-scope-exam')?.value || '',
+        academicYear: container.querySelector('#exam-scope-year')?.value || '',
+        semester: container.querySelector('#exam-scope-semester')?.value || ''
+      };
+      return Object.entries(selections).every(([key, value]) => !value || String(row[key]).toLowerCase() === value.toLowerCase());
+    });
+    const lines = [
+      ['College / School', 'Department', 'Class', 'Course', 'Year', 'Exam', 'Academic Year', 'Semester', 'Students', 'Marks Assessed', 'Average Marks (%)'],
+      ...visibleRows.map(row => [row.schoolName, row.department, row.className, row.course, row.year, row.examName, row.academicYear, row.semester, row.studentCount, row.assessedCount, row.averageMarks === null ? '' : row.averageMarks.toFixed(1)])
+    ];
+    const url = URL.createObjectURL(new Blob([lines.map(line => line.map(csvCell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `exam-marks-breakdown-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   });
   renderExamBreakdown(examBreakdown, container);
   const progressionWrap = container.querySelector('#exam-progression-queue');
