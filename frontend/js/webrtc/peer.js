@@ -33,10 +33,25 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     }
 
     pc.onicecandidate = event => {
-        if (event.candidate) signaling.sendSignal(remoteId, { candidate: event.candidate.toJSON() });
+        if (event.candidate) {
+            signaling.sendSignal(remoteId, { candidate: event.candidate.toJSON() }).then(sent => {
+                if (!sent) console.error('[WebRTC] ICE candidate could not be sent to the peer. Check meeting signaling permissions and connectivity.');
+            });
+        }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+        console.info(`[WebRTC] ICE connection (${remoteId}): ${pc.iceConnectionState}`);
+    };
+    pc.onconnectionstatechange = () => {
+        console.info(`[WebRTC] Peer connection (${remoteId}): ${pc.connectionState}`);
+    };
+    pc.onicegatheringstatechange = () => {
+        console.info(`[WebRTC] ICE gathering (${remoteId}): ${pc.iceGatheringState}`);
     };
 
     pc.ontrack = event => {
+        console.info(`[WebRTC] Received ${event.track.kind} track from peer ${remoteId}.`);
         const stream = (event.streams && event.streams[0]) ? event.streams[0] : new MediaStream([event.track]);
         if (onTrackCallback) onTrackCallback(stream);
     };
@@ -46,7 +61,8 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         try {
             makingOffer = true;
             await pc.setLocalDescription(await pc.createOffer());
-            await signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
+            const sent = await signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
+            if (!sent) throw new Error('Offer could not be sent to the peer. Check meeting signaling permissions and connectivity.');
         } catch (e) {
             console.error('[WebRTC] Error creating offer:', e);
         } finally {
@@ -124,7 +140,8 @@ export function createPeerConnection(signaling, localStream, remoteId) {
                 }
                 if (signal.description.type === 'offer') {
                     await pc.setLocalDescription(await pc.createAnswer());
-                    await signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
+                    const sent = await signaling.sendSignal(remoteId, { description: pc.localDescription.toJSON() });
+                    if (!sent) throw new Error('Answer could not be sent to the peer. Check meeting signaling permissions and connectivity.');
                 }
             }
             if (signal.candidate && !ignoreOffer) {

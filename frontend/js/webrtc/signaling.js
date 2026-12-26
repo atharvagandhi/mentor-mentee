@@ -219,13 +219,19 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
     }
 
     async function sendSignal(to, signal) {
-        if (!connected) return false;
+        if (!connected) {
+            console.error('[WebRTC] Signal was not sent because the meeting signaling session is not connected.');
+            return false;
+        }
         try {
             await addDoc(collection(db, 'meetings', meetingId, 'signaling'), {
                 type: 'signal', from: selfId, to, name: user?.name, signal, createdAt: Date.now()
             });
             return true;
-        } catch(e) { return false; }
+        } catch(e) {
+            console.error('[WebRTC] Firestore rejected a meeting signal:', e?.code || e?.message || 'unknown error');
+            return false;
+        }
     }
 
     async function sendChat(text) {
