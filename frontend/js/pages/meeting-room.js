@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
 import { createSignaling } from '/js/webrtc/signaling.js?v=2';
-import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=5';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=6';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';
@@ -976,6 +976,7 @@ export async function render(container) {
       </div>`;
 
   const peers = new Map();
+  const remoteMediaStreams = new Map();
   const signaling = createSignaling(meetingId, user, isMentor);
   const timerText = document.getElementById('meeting-timer-text');
   const participantChip = document.getElementById('participant-count-chip');
@@ -1114,7 +1115,9 @@ export async function render(container) {
       video.srcObject = stream;
     }
 
-    video.play().catch(err => console.warn(`[Video] Play error for ${id}:`, err));
+    video.play().catch(err => {
+      if (err?.name !== 'AbortError') console.warn(`[Video] Play error for ${id}:`, err);
+    });
 
     if (!isLocal) {
       let audio = tile.querySelector('audio');
@@ -1167,6 +1170,11 @@ export async function render(container) {
   function createPeer(id, name, offer) {
     if (peers.has(id)) return peers.get(id);
     const peer = createPeerConnection(signaling, localStream, id);
+    let remoteStream = remoteMediaStreams.get(id);
+    if (!remoteStream) {
+      remoteStream = new MediaStream();
+      remoteMediaStreams.set(id, remoteStream);
+    }
     let restartAttempts = 0;
     let reconnectTimer = null;
     let connectionFailureNotified = false;
@@ -1185,8 +1193,19 @@ export async function render(container) {
 
     peer.onTrack(stream => {
       const isPeerHost = participants.find(p => p.id === id)?.isHost;
-      addVideo(id, name || 'Participant', stream, false, isPeerHost);
-      connectRemoteAudioToRecorder(stream);
+      stream.getTracks().forEach(track => {
+        if (!remoteStream.getTracks().some(existing => existing.id === track.id)) {
+          remoteStream.addTrack(track);
+          track.addEventListener('ended', () => {
+            if (remoteStream.getTracks().some(existing => existing.id === track.id)) {
+              remoteStream.removeTrack(track);
+              addVideo(id, name || 'Participant', remoteStream, false, isPeerHost);
+            }
+          }, { once: true });
+        }
+      });
+      addVideo(id, name || 'Participant', remoteStream, false, isPeerHost);
+      connectRemoteAudioToRecorder(remoteStream);
     });
     peers.set(id, peer);
 
@@ -1566,6 +1585,7 @@ export async function render(container) {
         renderRoster(participants, waitingList);
         peers.get(message.id)?.close();
         peers.delete(message.id);
+        remoteMediaStreams.delete(message.id);
         const tile = container.querySelector(`[data-peer="${message.id}"]`);
         if (tile) tile.remove();
         updateGridClass();

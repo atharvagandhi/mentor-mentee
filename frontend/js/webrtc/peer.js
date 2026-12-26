@@ -19,6 +19,7 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     let makingOffer = false;
     let ignoreOffer = false;
     let isSettingRemoteAnswerPending = false;
+    let signalChain = Promise.resolve();
     const processedDescriptions = new Set();
     const polite = String(signaling.selfId || '') > String(remoteId || '');
 
@@ -111,12 +112,25 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         }
     }
 
-    async function handleSignal(signal) {
+    function handleSignal(signal) {
+        const result = signalChain.then(() => processSignal(signal));
+        signalChain = result.catch(error => {
+            console.error('[WebRTC] Signal processing failed:', error?.message || error);
+        });
+        return result;
+    }
+
+    async function processSignal(signal) {
         try {
             if (signal.description) {
                 const description = signal.description;
                 const descriptionKey = `${description.type}:${description.sdp || ''}`;
                 if (processedDescriptions.has(descriptionKey)) return;
+                if (description.type === 'answer' && pc.signalingState !== 'have-local-offer') {
+                    processedDescriptions.add(descriptionKey);
+                    console.info(`[WebRTC] Ignored stale answer from peer ${remoteId}; no local offer is pending.`);
+                    return;
+                }
 
                 const readyForOffer = !makingOffer && (
                     pc.signalingState === 'stable' || isSettingRemoteAnswerPending
