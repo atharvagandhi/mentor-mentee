@@ -457,9 +457,11 @@ def publish_semester_result(data: dict, user=Depends(require_role(UserRole.ADMIN
         raise BadRequestException("Provide at least one result metric or subject record")
 
     academic_year = str(data.get("academicYear") or student.get("academicYear") or config.get("activeAcademicYear") or "").strip()[:20]
-    if student.get("yearDown") is True and not academic_year:
-        raise BadRequestException("Set the active academic year before publishing a repeat-year result")
+    if not academic_year:
+        raise BadRequestException("Academic year is required for a published result")
     exam_name = str(data.get("examName") or "").strip()[:100]
+    if not exam_name:
+        raise BadRequestException("Exam / result label is required")
     stable_key = "|".join((student_id, str(semester), academic_year.casefold(), exam_name.casefold()))
     result_id = hashlib.sha256(stable_key.encode("utf-8")).hexdigest()
     result_ref = db.collection("academic_results").document(result_id)
@@ -472,6 +474,9 @@ def publish_semester_result(data: dict, user=Depends(require_role(UserRole.ADMIN
         "department": str(student.get("department") or ""),
         "departmentId": student.get("departmentId"),
         "schoolId": student.get("schoolId"),
+        "schoolName": str(student.get("schoolName") or ""),
+        "classId": student.get("classId"),
+        "className": str(student.get("className") or student.get("class") or ""),
         "course": course,
         "year": student.get("year"),
         "admissionYear": student.get("admissionYear"),
