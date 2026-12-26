@@ -1013,6 +1013,20 @@ export async function exportMeetingSessionReport(meeting) {
     } catch (error) {
       console.warn('Could not refresh digital meeting attendance for report:', error);
     }
+
+    const role = String(getUserProfile()?.role || '').toUpperCase();
+    const canReadPrivateReport = ['FACULTY', 'MENTOR', 'HOD', 'DEAN', 'ADMIN'].includes(role);
+    if (canReadPrivateReport && !meeting.report?.transcript && !meeting.aiNotes?.transcript) {
+      const [privateReport, privateNotes] = await Promise.all([
+        MeetingService.getReport(meeting.id).catch(() => null),
+        MeetingService.getAINotes(meeting.id).catch(() => null)
+      ]);
+      meeting = {
+        ...meeting,
+        report: { ...(privateReport?.report || {}), ...(meeting.report || {}) },
+        aiNotes: { ...(privateNotes?.aiNotes || {}), ...(meeting.aiNotes || {}) }
+      };
+    }
   }
 
   // Prioritize report data saved directly inside the meeting room or extracted by AI
