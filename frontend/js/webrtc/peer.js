@@ -76,10 +76,22 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     async function logGatheredCandidateTypes() {
         try {
             const report = await pc.getStats();
-            const types = [...report.values()]
+            const values = [...report.values()];
+            const types = values
                 .filter(item => item.type === 'local-candidate')
                 .map(item => `${item.candidateType || 'unknown'}/${item.protocol || 'unknown'}`);
+            const pairs = values
+                .filter(item => item.type === 'candidate-pair' && (item.nominated || item.state === 'failed' || item.state === 'succeeded'))
+                .map(pair => {
+                    const local = report.get(pair.localCandidateId);
+                    const remote = report.get(pair.remoteCandidateId);
+                    return `${pair.state || 'unknown'} ${local?.candidateType || '?'}→${remote?.candidateType || '?'} ${local?.protocol || '?'}`;
+                });
             console.info(`[WebRTC] Local candidate types for ${remoteId}: ${[...new Set(types)].join(', ') || 'none'}`);
+            console.info(`[WebRTC] Candidate-pair results for ${remoteId}: ${[...new Set(pairs)].join('; ') || 'none'}`);
+            if (!types.some(type => type.startsWith('relay/'))) {
+                console.info(`[WebRTC] No TURN relay candidate is available for ${remoteId}; direct ICE routes are the only option.`);
+            }
         } catch (error) {
             console.info(`[WebRTC] Could not inspect local candidates for ${remoteId}:`, error?.name || 'stats unavailable');
         }

@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
 import { createSignaling } from '/js/webrtc/signaling.js?v=2';
-import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=8';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=9';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';
@@ -1212,16 +1212,25 @@ export async function render(container) {
     let connectionFailureNotified = false;
 
     const restartIceOnce = () => {
-      // The peer module assigns one endpoint as the restart initiator.
-      if (restartAttempts >= 1) {
+      // The peer module assigns one endpoint as the restart initiator. Retry
+      // a few times because a restart can race an in-flight offer or candidate.
+      if (restartAttempts >= 3) {
         if (!connectionFailureNotified) {
           connectionFailureNotified = true;
-          showToast('Direct media connection failed on this network. A TURN relay may be required.', 'warning');
+          showToast('Direct media connection could not be established. This network may require a TURN relay.', 'warning');
         }
         return;
       }
       if (peer.restartIce && !peer.restartIce()) return;
       restartAttempts += 1;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        const state = peer.pc.iceConnectionState;
+        if (state !== 'connected' && state !== 'completed' && state !== 'closed') {
+          restartIceOnce();
+        }
+      }, 8000);
     };
 
     peer.onTrack(stream => {
