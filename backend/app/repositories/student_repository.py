@@ -6,7 +6,15 @@ class StudentRepository(BaseRepository):
         super().__init__('students')
 
     def get_by_mentor(self, mentor_id: str) -> list[dict]:
-        return self.query(filters=[('mentorId', '==', mentor_id)])
+        assigned = {}
+        for field, operator, value in (
+            ('mentorId', '==', mentor_id),
+            ('secondaryMentorId', '==', mentor_id),
+            ('mentorIds', 'array_contains', mentor_id),
+        ):
+            for student in self.query(filters=[(field, operator, value)]):
+                assigned[student['id']] = student
+        return list(assigned.values())
 
     def get_by_department(self, dept: str) -> list[dict]:
         return self.query_department_scope(dept)

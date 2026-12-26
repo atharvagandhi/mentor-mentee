@@ -205,9 +205,18 @@ export const StudentService = {
       return res;
     } catch (e) {
       console.warn('Error fetching students by mentor:', e);
-      const res = snaps(await getDocs(query(collection(db, 'students'), where('mentorId', '==', mentorId))));
-      CacheManager.set(cacheKey, res, 5 * 60 * 1000);
-      return res;
+      try {
+        // Mentor roster is also available through the authenticated backend,
+        // which avoids exposing broader student queries to Firestore clients.
+        const { api } = await import('/js/api.js');
+        const response = await api.get('/mentor/students');
+        const res = Array.isArray(response) ? response : [];
+        CacheManager.set(cacheKey, res, 5 * 60 * 1000);
+        return res;
+      } catch (apiError) {
+        console.warn('Mentor student API fallback failed:', apiError);
+        throw apiError;
+      }
     }
   },
 

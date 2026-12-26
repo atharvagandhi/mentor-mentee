@@ -62,16 +62,22 @@ export async function render(container) {
 
   let students = [];
   let pendingStudents = [];
+  let studentLoadFailed = false;
   let search = '';
   let riskFilter = 'ALL';
   let lowAttendanceOnly = false;
 
   try {
     await api.post('/mentor/support-interventions/scan', {}).catch(() => null);
-    const [assigned, unassigned] = await Promise.all([
-      StudentService.getByMentor(user.id, true),
-      StudentService.getUnassigned(user.department)
-    ]);
+    const assigned = await StudentService.getByMentor(user.id, true);
+    let unassigned = [];
+    try {
+      unassigned = await StudentService.getUnassigned(user.department);
+    } catch (pendingError) {
+      // Department-wide unassigned records are optional to the mentor view.
+      // Keep the assigned roster visible if Firestore rules deny that query.
+      console.warn('[Mentor Students] Pending department roster is unavailable:', pendingError);
+    }
     
     // Concurrently fetch booklet completion for all assigned students
     const booklets = await Promise.all(
@@ -88,11 +94,22 @@ export async function render(container) {
     // Only show unapproved students in the pending queue
     pendingStudents = unassigned.filter(s => !s.isApproved);
   } catch (err) {
-    showToast('Error loading students: ' + err.message, 'error');
+    studentLoadFailed = true;
+    console.warn('[Mentor Students] Assigned roster could not be loaded:', err);
+    showToast('Student records could not be loaded. Please try again.', 'error');
   }
 
   function render_table() {
     const wrap = document.getElementById('students-wrap');
+    if (studentLoadFailed) {
+      wrap.innerHTML = `<div class="empty-state card" style="padding:48px;">
+        <h3>Student list unavailable</h3>
+        <p style="color:var(--text-muted);margin:8px 0 16px;">We couldn’t load your assigned students. Please retry.</p>
+        <button type="button" class="btn btn-primary" id="retry-student-load">Retry</button>
+      </div>`;
+      wrap.querySelector('#retry-student-load')?.addEventListener('click', () => render(container));
+      return;
+    }
     let list = students;
     if (riskFilter !== 'ALL') list = list.filter(s => s.riskLevel === riskFilter);
     if (lowAttendanceOnly) list = list.filter(s => getAttendanceStatus(s).isLow);
