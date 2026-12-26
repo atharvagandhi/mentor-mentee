@@ -99,7 +99,7 @@ function summarizeExamBreakdown(results, students) {
   for (const result of results) {
     const student = studentById.get(result.studentId);
     if (!student) continue;
-    const schoolName = result.schoolName || student.schoolName || result.schoolId || student.schoolId || 'School not set';
+    const schoolName = result.schoolName || student.schoolName || student.collegeName || student.college || result.schoolId || student.schoolId || student.collegeId || 'School not set';
     const department = result.department || student.department || 'Department not set';
     const course = result.course || student.course || student.program || 'Course not set';
     const className = result.className || student.className || student.class || 'Class not set';
@@ -108,8 +108,8 @@ function summarizeExamBreakdown(results, students) {
     const academicYear = String(result.academicYear || '').trim() || 'Academic year not set';
     const semesterNumberValue = Number(result.semesterNumber) || semesterNumber(result.semester);
     const semester = result.semester || (semesterNumberValue ? `Semester ${semesterNumberValue}` : 'Semester not set');
-    const schoolKey = String(result.schoolId || student.schoolId || schoolName).toLowerCase();
-    const departmentKey = String(result.departmentId || student.departmentId || department).toLowerCase();
+    const schoolKey = String(result.schoolId || student.schoolId || student.collegeId || schoolName).toLowerCase();
+    const departmentKey = String(result.departmentId || student.departmentId || `${department}|${schoolKey}`).toLowerCase();
     const classKey = String(result.classId || student.classId || className).toLowerCase();
     const courseKey = course.toLowerCase();
     const groupKey = JSON.stringify([schoolKey, departmentKey, classKey, courseKey, year.toLowerCase(), examName.toLowerCase(), academicYear.toLowerCase(), semesterNumberValue || semester.toLowerCase()]);
