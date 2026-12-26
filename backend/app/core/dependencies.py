@@ -1,4 +1,5 @@
 import logging
+from google.api_core.exceptions import ResourceExhausted
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.firebase.client import firebase_auth, db
@@ -69,6 +70,9 @@ def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials
         return current_user
     except (UnauthorizedException, ForbiddenException, ServiceUnavailableException):
         raise
+    except ResourceExhausted:
+        logger.warning("Firestore quota exceeded during authentication")
+        raise ServiceUnavailableException("Database quota temporarily exceeded. Please try again shortly.")
     except Exception as exc:
         logger.warning("Token verification failed (%s)", type(exc).__name__)
         raise UnauthorizedException("Invalid authentication credentials")

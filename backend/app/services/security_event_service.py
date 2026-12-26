@@ -7,12 +7,14 @@ from datetime import datetime, timezone
 from threading import Lock
 from time import monotonic
 
+from google.api_core.exceptions import ResourceExhausted
 from app.firebase.client import db
 from app.core.exceptions import ServiceUnavailableException
 
 logger = logging.getLogger(__name__)
 _unauthenticated_event_windows: dict[str, deque[float]] = {}
 _event_window_lock = Lock()
+_quota_backoff_until: float = 0.0
 
 
 class SecurityEventService:
@@ -85,6 +87,9 @@ class SecurityEventService:
 
     @classmethod
     def write_event(cls, event: dict) -> None:
+        global _quota_backoff_until
+        if monotonic() < _quota_backoff_until:
+            return
         if not event.get("authenticated") and not cls._allow_unauthenticated_event(event):
             return
         if not db:
@@ -92,6 +97,9 @@ class SecurityEventService:
             return
         try:
             db.collection(cls.COLLECTION).add(event)
+        except ResourceExhausted:
+            _quota_backoff_until = monotonic() + 60.0
+            logger.warning("Security event logging paused for 60s: Firestore quota exceeded")
         except Exception:
             # Logging must not turn a successful application request into a failure.
             logger.exception("Could not persist a security event")

@@ -25,6 +25,7 @@ from app.api.notifications.routes import router as notifications_router
 from app.api.ai.routes import router as ai_router
 from app.api.security.routes import router as security_router
 from app.api.profile.routes import router as profile_router
+from google.api_core.exceptions import ResourceExhausted
 from app.services.security_event_service import SecurityEventService
 
 
@@ -108,15 +109,13 @@ app.add_middleware(RequestSizeLimitMiddleware)
 async def request_body_too_large(_request: Request, _exc: RequestBodyTooLarge):
     return JSONResponse({"detail": "Request body exceeds the size limit"}, status_code=413)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
-    # The frontend authenticates with a Secure, HttpOnly session cookie.
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
-    max_age=600,
-)
+
+@app.exception_handler(ResourceExhausted)
+async def firestore_quota_exceeded(_request: Request, _exc: ResourceExhausted):
+    return JSONResponse(
+        {"detail": "Database quota temporarily exceeded. Please wait for reset or upgrade your Firebase plan."},
+        status_code=503,
+    )
 
 # Defense in depth: every REST route requires a verified, approved Firebase user,
 # even if a future endpoint is added without its own explicit dependency.
@@ -203,6 +202,18 @@ async def add_security_headers(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
+
+# Register CORSMiddleware last so it wraps outermost around all HTTP middlewares
+# and exception responses, ensuring browsers always receive Access-Control-Allow-Origin
+# instead of reporting 403/413/500/503 responses as CORS errors.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=600,
+)
 
 @app.get("/health")
 def health_check():

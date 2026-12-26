@@ -6,6 +6,7 @@ from typing import Any
 
 import logging
 import httpx
+from google.api_core.exceptions import ResourceExhausted
 from google.cloud.firestore_v1.base_query import FieldFilter
 from fastapi import APIRouter, Depends, Request, Response
 
@@ -204,6 +205,9 @@ def login_with_server_session(payload: dict[str, Any], response: Response, reque
         _set_session(response, refreshed['idToken'])
     except (ForbiddenException, UnauthorizedException, ServiceUnavailableException):
         raise
+    except ResourceExhausted:
+        logger.warning("Firestore quota exceeded during login")
+        raise ServiceUnavailableException("Database quota temporarily exceeded. Please wait for reset or check Firebase billing.")
     except Exception as exc:
         logger.exception("Login verification failed")
         raise UnauthorizedException("Unable to verify this account")
