@@ -357,7 +357,7 @@ Admins and HODs can allocate mentors through two methods:
    * AI Meeting Insights Extractor — parses transcript, chat, notes, and attendees
    * to auto-generate structured meeting report fields.
    */
-  async extractMeetingInsights({ transcript = '', chatMessages = '', notes = '', meetingTopic = '', studentName = '', department = '', attendees = [] }) {
+  async extractMeetingInsights({ transcript = '', chatMessages = '', notes = '', meetingTopic = '', meetingDescription = '', studentName = '', department = '', attendees = [] }) {
     const attendeeStr = attendees.length > 0
       ? attendees.map((a, i) => `${i + 1}. ${a.name || 'Unknown'}${a.enrollment ? ' (' + a.enrollment + ')' : ''}`).join('\n')
       : (studentName ? `1. ${studentName}` : 'No attendee list available');
@@ -367,6 +367,7 @@ Analyze the supplied transcript, room chat, and faculty notes and prepare a conc
 
 --- SESSION CONTEXT ---
 Topic / Meeting Type: ${meetingTopic || 'Mentorship Session'}
+Meeting Description / Purpose: ${meetingDescription || 'Not recorded'}
 Target Student(s) / Attendees: ${studentName || 'Mentee(s)'}
 Academic Department: ${department || 'Not recorded'}
 Registered Attendees:
@@ -391,6 +392,9 @@ ${notes || '(No manual notes)'}
 
 ### 📌 Meeting Agenda & Executive Topic
 [Topic found in the supplied content, or "Not recorded."]
+
+### 🗒️ Meeting Description / Purpose
+[Factual description of the meeting purpose from the supplied description, conversation, or notes; otherwise "Not recorded."]
 
 ### ⚠️ Issues Discussed
 [Only issues explicitly raised, or "Not recorded."]
@@ -419,7 +423,7 @@ ${notes || '(No manual notes)'}
       return this._parseExtractedInsights(res.content);
     } catch (e) {
       console.warn('AI extractMeetingInsights fallback:', e);
-      return this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic, studentName });
+      return this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic, meetingDescription, studentName });
     }
   }
 
@@ -430,6 +434,7 @@ ${notes || '(No manual notes)'}
   _parseExtractedInsights(content) {
     const result = {
       topic: '',
+      description: '',
       issuesDiscussed: '',
       actionItems: '',
       tasks: [],
@@ -450,6 +455,7 @@ ${notes || '(No manual notes)'}
         if (parsed && typeof parsed === 'object') {
           return {
             topic: parsed.topic || parsed.agenda || '',
+            description: parsed.description || parsed.meetingDescription || '',
             issuesDiscussed: Array.isArray(parsed.issuesDiscussed) ? parsed.issuesDiscussed.join('\n') : (parsed.issuesDiscussed || ''),
             actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems.join('\n') : (parsed.actionItems || ''),
             tasks: Array.isArray(parsed.tasks) ? parsed.tasks : (typeof parsed.tasks === 'string' ? parsed.tasks.split('\n').filter(Boolean) : []),
@@ -479,6 +485,8 @@ ${notes || '(No manual notes)'}
           if ((header.includes('agenda') || header.includes('topic')) && !result.topic) {
             result.topic = val;
             result.agenda = val;
+          } else if (header.includes('description') || header.includes('purpose')) {
+            result.description = val;
           } else if ((header.includes('issue') || header.includes('problem') || header.includes('concern')) && !result.issuesDiscussed) {
             result.issuesDiscussed = val;
           } else if ((header.includes('action') || header.includes('remedial')) && !result.actionItems) {
@@ -517,6 +525,8 @@ ${notes || '(No manual notes)'}
         if (header.includes('agenda') || header.includes('topic') || header.includes('executive') || header.includes('summary')) {
           result.topic = body;
           result.agenda = body;
+        } else if (header.includes('description') || header.includes('purpose')) {
+          result.description = body;
         } else if (header.includes('issues') || header.includes('problem') || header.includes('concern') || header.includes('challenge')) {
           result.issuesDiscussed = body;
         } else if (header.includes('action') || header.includes('remedial') || header.includes('resolution') || header.includes('measure')) {
@@ -555,6 +565,8 @@ ${notes || '(No manual notes)'}
 
         if (header.includes('agenda') || header.includes('topic') || header.includes('summary')) {
           result.topic = body;
+        } else if (header.includes('description') || header.includes('purpose')) {
+          result.description = body;
         } else if (header.includes('issues') || header.includes('problem') || header.includes('concern')) {
           result.issuesDiscussed = body;
         } else if (header.includes('action') || header.includes('remedial')) {
@@ -586,7 +598,7 @@ ${notes || '(No manual notes)'}
   /**
    * Fallback extraction that reports only captured facts and never invents actions or findings.
    */
-  _fallbackExtraction({ transcript = '', chatMessages = '', notes = '', meetingTopic = '', studentName = '' }) {
+  _fallbackExtraction({ transcript = '', chatMessages = '', notes = '', meetingTopic = '', meetingDescription = '', studentName = '' }) {
     const isGoodStr = s => s && typeof s === 'string' && s.trim().length > 2 && !/^(n|na|nil|none)$/i.test(s.trim());
     const allText = [transcript, chatMessages, notes].filter(isGoodStr).join('\n');
     const lowerAll = allText.toLowerCase();
@@ -613,6 +625,7 @@ ${notes || '(No manual notes)'}
 
     return {
       topic: meetingTopic || 'Mentorship Session Review',
+      description: meetingDescription || '',
       issuesDiscussed: issuesList.join('\n'),
       actionItems: '',
       tasks: [],
@@ -627,26 +640,32 @@ ${notes || '(No manual notes)'}
   /**
    * Generate a reviewable mentorship meeting report draft using AI.
    */
-  async generateMentorMeetingReport({ meeting = {}, studentName = '', studentProfile = {}, transcript = '', notes = '' }) {
+  async generateMentorMeetingReport({ meeting = {}, studentName = '', studentProfile = {}, transcript = '', chatMessages = '', notes = '' }) {
     const topic = meeting.type || meeting.description || 'Mentorship Session';
+    const meetingDescription = meeting.description || '';
     const dept = meeting.department || studentProfile.department || 'Not recorded';
 
     const prompt = `You are Lumina AI, preparing a mentorship session report draft for human review.
 Session Topic: ${topic}
+Meeting Description / Purpose: ${meetingDescription || 'Not recorded'}
 Student: ${studentName || meeting.studentName || 'Mentee'}
 Department: ${dept}
 CGPA: ${studentProfile.cgpa || meeting.studentCGPA || 'N/A'} | Attendance: ${studentProfile.attendance || meeting.studentAttendance || 'N/A'}% | Current Risk: ${studentProfile.riskLevel || meeting.riskLevel || 'N/A'}
 Backlogs: ${studentProfile.backlogs || 'N/A'}
 
 Meeting Notes: ${(notes && notes.trim().length > 3 && !/^(n|na|nil|none)$/i.test(notes.trim())) ? notes : ((meeting.notes?.summary && meeting.notes.summary.trim().length > 3 && !/^(n|na|nil|none)$/i.test(meeting.notes.summary.trim())) ? meeting.notes.summary : 'Not recorded')}
-Transcript / Audio Excerpt: ${(transcript || '').slice(0, 1500)}
+Transcript / Audio Excerpt: ${(transcript || '').slice(0, 8000) || 'Not recorded'}
+In-Session Chat: ${(chatMessages || '').slice(0, 5000) || 'Not recorded'}
 
-Use only facts explicitly present in these notes or transcript. Do not invent student concerns, grades, attendance, emotional observations, completed actions, tasks, deadlines, or follow-up dates. Write "Not recorded" for missing fields. Do not claim approval, verification, or compliance. Risk must be NOT_ASSESSED unless the source explicitly states a supported LOW, MEDIUM, or HIGH rating. Confidential observations must only restate explicit faculty notes; do not infer mental health or sincerity.
+Use only facts explicitly present in the supplied meeting description, notes, transcript, or chat. Do not invent student concerns, grades, attendance, emotional observations, completed actions, tasks, deadlines, or follow-up dates. Write "Not recorded" for missing fields. Do not claim approval, verification, or compliance. Risk must be NOT_ASSESSED unless the source explicitly states a supported LOW, MEDIUM, or HIGH rating. Confidential observations must only restate explicit faculty notes; do not infer mental health or sincerity.
 
 Format the report strictly using these '### ' section headers:
 
 ### 📌 Meeting Topic & Executive Summary
 [1-2 formal sentences summarizing the meeting focus]
+
+### 🗒️ Meeting Description / Purpose
+[Factual description based on the supplied meeting description, conversation, or notes; otherwise "Not recorded."]
 
 ### ⚠️ Issues Discussed
 [Only concerns explicitly recorded, or "Not recorded."]
@@ -675,7 +694,7 @@ Format the report strictly using these '### ' section headers:
       return this._parseExtractedInsights(res.content);
     } catch (e) {
       console.warn('AI generateMentorMeetingReport fallback:', e);
-      return this._fallbackExtraction({ transcript, chatMessages: '', notes, meetingTopic: topic, studentName });
+      return this._fallbackExtraction({ transcript, chatMessages, notes, meetingTopic: topic, meetingDescription, studentName });
     }
   }
 
@@ -850,6 +869,7 @@ Format strictly as:
       this.extractMeetingInsights({
         transcript,
         meetingTopic: context.meetingTopic || '',
+        meetingDescription: context.meetingDescription || '',
         studentName: context.studentName || '',
         department: context.department || ''
       }).catch(err => {
@@ -865,6 +885,7 @@ Format strictly as:
     return {
       transcript,
       topic: insights.topic || context.meetingTopic || 'Mentorship Session',
+      description: insights.description || context.meetingDescription || '',
       issuesDiscussed: insights.issuesDiscussed || '',
       actionItems: insights.actionItems || '',
       tasks: insights.tasks || [],
