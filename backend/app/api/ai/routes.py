@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 GROQ_MODELS = {"qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"}
 GEMINI_MODELS = {"gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"}
 NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
+NVIDIA_ASR_URL = "https://1598d209-5e27-4d3c-8079-4751568b1081.invocation.api.nvcf.nvidia.com/v1/audio/transcriptions"
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
 MIME_TO_EXT = {
@@ -91,7 +92,14 @@ def status(user=Depends(get_current_user)):
         "configured": bool(providers),
         "providers": providers,
         "chatConfigured": availability["nvidia"] or availability["gemini"] or availability["groq"],
-        "transcriptionConfigured": availability["gemini"] or availability["groq"],
+        "transcriptionConfigured": availability["nvidia"] or availability["gemini"] or availability["groq"],
+        "transcriptionProviders": [
+            name for name, available in (
+                ("nvidia", availability["nvidia"]),
+                ("groq", availability["groq"]),
+                ("gemini", availability["gemini"]),
+            ) if available
+        ],
         "geminiModel": settings.GEMINI_MODEL,
     }
 
@@ -314,9 +322,38 @@ async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) ->
     upload_name = _normalize_audio_filename(filename, clean_mime)
 
     async with httpx.AsyncClient(timeout=105.0) as client:
-        # Use Groq Whisper first for fast, accurate transcription with domain
-        # vocabulary and silence-hallucination filtering; fall back to Gemini
-        # multimodal transcription (which can also label speakers).
+        # Use NVIDIA's Parakeet ASR endpoint first, then retain the existing
+        # multilingual Groq/Gemini fallbacks if NVIDIA is unavailable or rejects
+        # the uploaded container/format.
+        nvidia_key = settings.NVIDIA_API_KEY.strip()
+        if nvidia_key:
+            try:
+                response = await client.post(
+                    NVIDIA_ASR_URL,
+                    headers={"Authorization": f"Bearer {nvidia_key}"},
+                    data={"language": "en-US", "response_format": "json"},
+                    files={"file": (upload_name, audio, clean_mime)},
+                )
+                if response.is_success:
+                    payload = response.json()
+                    text = str(payload.get("text") or payload.get("transcript") or "").strip()
+                    if not text and isinstance(payload.get("results"), list):
+                        text = " ".join(
+                            str(alternative.get("transcript") or "").strip()
+                            for result in payload["results"] if isinstance(result, dict)
+                            for alternative in (result.get("alternatives") or [])
+                            if isinstance(alternative, dict) and alternative.get("transcript")
+                        ).strip()
+                    if text:
+                        return {"text": text, "model": "nvidia/parakeet-ctc-1.1b-asr", "complete": True}
+                    logger.warning("NVIDIA Parakeet returned an empty transcript for %s", upload_name)
+                else:
+                    logger.warning("NVIDIA Parakeet transcription failed with HTTP %s", response.status_code)
+            except (httpx.HTTPError, ValueError) as error:
+                logger.warning("NVIDIA Parakeet transcription error (%s)", type(error).__name__)
+
+        # Groq Whisper is the multilingual fallback; Gemini can also transcribe
+        # audio and label speakers when Groq is unavailable or returns a partial.
         groq_key = settings.GROQ_API_KEY.strip()
         if groq_key:
             try:
