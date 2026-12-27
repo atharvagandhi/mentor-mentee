@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
 import { createSignaling } from '/js/webrtc/signaling.js?v=4';
-import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=11';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=12';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';
@@ -1210,7 +1210,7 @@ export async function render(container) {
     updateGridClass();
   }
 
-  function createPeer(id, name, offer, userId = null, { replaceExisting = false } = {}) {
+  function createPeer(id, name, userId = null, { replaceExisting = false } = {}) {
     if (peers.has(id)) return peers.get(id);
     const identity = { userId, name: name || 'Participant' };
     const stalePeerIds = [...peerIdentities.entries()]
@@ -1312,7 +1312,10 @@ export async function render(container) {
       }
     });
 
-    if (offer) peer.createOffer().catch(handleError);
+    // Both peers can learn about each other through different Firestore event
+    // paths (initial roster and peer-joined). Pick one offerer from the stable
+    // polite/impolite tie-break so those paths cannot start crossed offers.
+    if (!peer.polite) peer.createOffer().catch(handleError);
     return peer;
   }
 
@@ -1654,7 +1657,7 @@ export async function render(container) {
         participants = [{ id: message.id, userId: user.id, name: user.name, isHost: isMentor }, ...dedupedPeers];
         renderRoster(participants, waitingList);
         dedupedPeers.forEach(person => {
-          createPeer(person.id, person.name, true, person.userId || null);
+          createPeer(person.id, person.name, person.userId || null);
         });
       });
 
@@ -1670,12 +1673,12 @@ export async function render(container) {
         participants = participants.filter(p => p.id !== message.id);
         participants.push({ id: message.id, userId: message.userId || null, name: message.name, isHost: message.isHost });
         renderRoster(participants, waitingList);
-        createPeer(message.id, message.name, false, message.userId || null, { replaceExisting: true });
+        createPeer(message.id, message.name, message.userId || null, { replaceExisting: true });
         showToast(`${message.name} joined the meeting`, 'info');
       });
 
       signaling.onMessage('signal', message => {
-        const peer = createPeer(message.from, message.name, false, message.userId || null);
+        const peer = createPeer(message.from, message.name, message.userId || null);
         peer?.handleSignal(message.signal).catch(handleError);
       });
 
