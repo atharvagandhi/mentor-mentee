@@ -626,7 +626,11 @@ def get_private_report(meeting_id: str, user=Depends(get_current_user)):
             if (field == "riskLevel" and str(current or "").upper() == "NOT_ASSESSED") or _report_content_missing(current):
                 if ai_notes.get(field) not in (None, ""):
                     report[field] = ai_notes[field]
-    return {"report": report, "meetingId": meeting_id}
+    return {
+        "report": report,
+        "aiNotes": ai_notes if isinstance(ai_notes, dict) else {},
+        "meetingId": meeting_id,
+    }
 
 
 @router.get("/{meeting_id}/minutes")

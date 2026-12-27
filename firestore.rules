@@ -70,11 +70,16 @@ service cloud.firestore {
     }
 
     function sameDepartmentData(data) {
-      return (('departmentId' in data) && data.departmentId is string)
-        ? (currentDepartmentId() is string && data.departmentId == currentDepartmentId())
-        : (('department' in data) && data.department == currentDepartment()
-          && ((('schoolId' in data) && currentSchoolId() is string && data.schoolId == currentSchoolId())
-            || (( !('schoolId' in data) || data.schoolId == null) && !(currentSchoolId() is string)));
+      return (
+        (('departmentId' in data) && data.departmentId is string
+          && currentDepartmentId() is string && data.departmentId == currentDepartmentId())
+        || ((!('departmentId' in data) || !(data.departmentId is string))
+          && ('department' in data) && data.department == currentDepartment()
+          && (
+            (('schoolId' in data) && currentSchoolId() is string && data.schoolId == currentSchoolId())
+            || ((!('schoolId' in data) || data.schoolId == null) && !(currentSchoolId() is string))
+          ))
+      );
     }
 
     function mentorAssigned(student) {
@@ -118,7 +123,7 @@ service cloud.firestore {
           && studentHasFaculty(get(/databases/$(database)/documents/students/$(uid())).data, meeting.mentorId));
     }
 
-    function canStudentUpdateMeeting(meetingId) {
+    function canStudentUpdateMeeting() {
       return approvedStudent() && resource.data.studentId == uid()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'studentAcknowledged', 'acknowledgedAt', 'acknowledgedByStudentId',
@@ -440,7 +445,7 @@ service cloud.firestore {
       allow create: if canCreateMeeting(request.resource.data);
       allow update: if isAdmin()
         || (isTeachingStaff() && resource.data.mentorId == uid())
-        || canStudentUpdateMeeting(meetingId);
+        || canStudentUpdateMeeting();
       allow delete: if isAdmin() || (isTeachingStaff() && resource.data.mentorId == uid());
 
       match /signaling/{docId} {

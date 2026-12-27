@@ -15,6 +15,7 @@ env/
 !.env.example
 serviceAccountKey.json
 *credentials*.json
+output/pdf/*credentials*.pdf
 *.key
 SECURITY.md
 

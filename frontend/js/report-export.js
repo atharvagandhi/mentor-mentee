@@ -995,6 +995,18 @@ export async function exportMeetingSessionReport(meeting) {
     return;
   }
 
+  // Open synchronously within the click gesture. Opening after the API awaits
+  // below is treated as a blocked popup by most browsers.
+  const reportWin = window.open('', '_blank', 'width=950,height=1100');
+  if (!reportWin) {
+    showToast('Please allow pop-ups to generate the report', 'warning');
+    return;
+  }
+  reportWin.opener = null;
+  reportWin.document.write('<!doctype html><html><head><title>Preparing meeting report</title></head><body style="font:16px system-ui,sans-serif;padding:32px;color:#334155">Preparing the meeting report…</body></html>');
+  reportWin.document.close();
+
+  try {
   // Use server-recorded per-account join/leave sessions, which may have changed
   // since the dashboard or meeting room loaded its original meeting snapshot.
   if (meeting.id) {
@@ -1017,14 +1029,11 @@ export async function exportMeetingSessionReport(meeting) {
     const role = String(getUserProfile()?.role || '').toUpperCase();
     const canReadPrivateReport = ['FACULTY', 'MENTOR', 'HOD', 'DEAN', 'ADMIN'].includes(role);
     if (canReadPrivateReport && (!meeting.report?.transcript || !meeting.report?.issuesDiscussed)) {
-      const [privateReport, privateNotes] = await Promise.all([
-        MeetingService.getReport(meeting.id).catch(() => null),
-        MeetingService.getAINotes(meeting.id).catch(() => null)
-      ]);
+      const privateReport = await MeetingService.getReport(meeting.id).catch(() => null);
       meeting = {
         ...meeting,
-        report: { ...(privateReport?.report || {}), ...(meeting.report || {}) },
-        aiNotes: { ...(privateNotes?.aiNotes || {}), ...(meeting.aiNotes || {}) }
+        report: { ...(meeting.report || {}), ...(privateReport?.report || {}) },
+        aiNotes: { ...(meeting.aiNotes || {}), ...(privateReport?.aiNotes || {}) }
       };
     }
   }
@@ -1239,13 +1248,7 @@ export async function exportMeetingSessionReport(meeting) {
     </tr>
   `;
 
-  const reportWin = window.open('', '_blank', 'width=950,height=1100');
-  if (!reportWin) {
-    showToast('Please allow pop-ups to generate the report', 'warning');
-    return;
-  }
-  reportWin.opener = null;
-
+  reportWin.document.open();
   reportWin.document.write(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1511,6 +1514,15 @@ export async function exportMeetingSessionReport(meeting) {
 </body>
 </html>`);
   reportWin.document.close();
+  } catch (_error) {
+    console.error('Meeting report generation failed.');
+    if (!reportWin.closed) {
+      reportWin.document.open();
+      reportWin.document.write('<!doctype html><html><head><title>Report unavailable</title></head><body style="font:16px system-ui,sans-serif;padding:32px;color:#334155"><h1>Report unavailable</h1><p>The report could not be prepared. Please try again after the meeting data service is available.</p></body></html>');
+      reportWin.document.close();
+    }
+    showToast('Could not generate the meeting report. Please try again.', 'error');
+  }
 }
 
 
