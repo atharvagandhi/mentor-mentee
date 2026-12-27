@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     TURN_SHARED_SECRET: str = ''
     TURN_USERNAME: str = 'lumina'
     TURN_CREDENTIAL: str = ''
+    # Optional Metered Open Relay REST credentials. Keep the API key server-side;
+    # /meetings/ice-servers returns only short-lived ICE credentials.
+    METERED_TURN_CREDENTIALS_URL: str = ''
+    METERED_TURN_API_KEY: str = ''
 
     class Config:
         env_file = ".env"

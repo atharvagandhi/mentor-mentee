@@ -25,6 +25,7 @@ from app.services.allocation_service import AllocationService
 from app.services.intervention_service import ensure_student_support_meeting, support_signals
 from firebase_admin import firestore as admin_firestore
 from uuid import uuid4
+import httpx
 
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
 logger = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ MAX_MEETING_TRANSCRIPTION_BYTES = 25 * 1024 * 1024
 
 
 @router.get("/ice-servers")
-def get_meeting_ice_servers(user=Depends(get_current_user)):
+async def get_meeting_ice_servers(user=Depends(get_current_user)):
     """Return public STUN servers and TURN credentials when configured."""
     ice_servers = [
         {"urls": "stun:stun.cloudflare.com:3478"},
@@ -54,7 +55,51 @@ def get_meeting_ice_servers(user=Depends(get_current_user)):
             "username": settings.TURN_USERNAME.strip() or "lumina",
             "credential": static_credential,
         })
-    return {"iceServers": ice_servers, "turnEnabled": len(ice_servers) > 3}
+
+    metered_url = settings.METERED_TURN_CREDENTIALS_URL.strip()
+    metered_key = settings.METERED_TURN_API_KEY.strip()
+    if metered_url and metered_key:
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                response = await client.get(metered_url, params={"apiKey": metered_key})
+            if response.is_success:
+                relay_servers = response.json()
+                if isinstance(relay_servers, dict):
+                    relay_servers = relay_servers.get("iceServers", [])
+                if isinstance(relay_servers, list):
+                    for server in relay_servers:
+                        if not isinstance(server, dict):
+                            continue
+                        server_urls = server.get("urls", [])
+                        server_urls = [server_urls] if isinstance(server_urls, str) else server_urls
+                        if isinstance(server_urls, list) and any(
+                            isinstance(value, str) and value.lower().startswith(("turn:", "turns:"))
+                            for value in server_urls
+                        ):
+                            ice_servers.append(server)
+                if not any(
+                    (isinstance(server.get("urls"), str) and server["urls"].lower().startswith(("turn:", "turns:")))
+                    or (isinstance(server.get("urls"), list) and any(
+                        isinstance(value, str) and value.lower().startswith(("turn:", "turns:"))
+                        for value in server["urls"]
+                    ))
+                    for server in ice_servers
+                ):
+                    logger.warning("Metered TURN credential endpoint returned no TURN servers")
+            else:
+                logger.warning("Metered TURN credential request failed with HTTP %s", response.status_code)
+        except (httpx.HTTPError, ValueError) as error:
+            logger.warning("Metered TURN credentials unavailable (%s)", type(error).__name__)
+
+    turn_enabled = any(
+        (isinstance(server.get("urls"), str) and server["urls"].lower().startswith(("turn:", "turns:")))
+        or (isinstance(server.get("urls"), list) and any(
+            isinstance(value, str) and value.lower().startswith(("turn:", "turns:"))
+            for value in server["urls"]
+        ))
+        for server in ice_servers
+    )
+    return {"iceServers": ice_servers, "turnEnabled": turn_enabled}
 
 
 @router.post("/students/{student_id}/attendance-intervention")
