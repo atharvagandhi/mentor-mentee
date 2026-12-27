@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
 import { createSignaling } from '/js/webrtc/signaling.js?v=4';
-import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=12';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=13';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';
@@ -1235,6 +1235,7 @@ export async function render(container) {
     }
     let restartAttempts = 0;
     let reconnectTimer = null;
+    let checkingTimer = null;
     let connectionFailureNotified = false;
 
     const scheduleIceRestart = () => {
@@ -1296,15 +1297,29 @@ export async function render(container) {
     peer.pc.addEventListener('iceconnectionstatechange', () => {
       const state = peer.pc.iceConnectionState;
       if (state === 'connected' || state === 'completed') {
+        if (checkingTimer) clearTimeout(checkingTimer);
+        checkingTimer = null;
         if (reconnectTimer) clearTimeout(reconnectTimer);
         reconnectTimer = null;
         restartAttempts = 0;
         connectionFailureNotified = false;
       } else if (state === 'failed') {
+        if (checkingTimer) clearTimeout(checkingTimer);
+        checkingTimer = null;
         if (reconnectTimer) clearTimeout(reconnectTimer);
         reconnectTimer = null;
         scheduleIceRestart();
+      } else if (state === 'checking' && !checkingTimer) {
+        checkingTimer = setTimeout(() => {
+          checkingTimer = null;
+          if (peer.pc.iceConnectionState !== 'checking') return;
+          console.warn(`[WebRTC] ICE is still checking after 12 seconds for peer ${id}.`);
+          peer.logIceDiagnostics();
+          scheduleIceRestart();
+        }, 12_000);
       } else if (state === 'disconnected' && !reconnectTimer) {
+        if (checkingTimer) clearTimeout(checkingTimer);
+        checkingTimer = null;
         reconnectTimer = setTimeout(() => {
           reconnectTimer = null;
           if (peer.pc.iceConnectionState === 'disconnected') scheduleIceRestart();

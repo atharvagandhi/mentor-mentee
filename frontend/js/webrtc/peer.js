@@ -95,6 +95,9 @@ export function createPeerConnection(signaling, localStream, remoteId) {
             const types = values
                 .filter(item => item.type === 'local-candidate')
                 .map(item => `${item.candidateType || 'unknown'}/${item.protocol || 'unknown'}`);
+            const remoteTypes = values
+                .filter(item => item.type === 'remote-candidate')
+                .map(item => `${item.candidateType || 'unknown'}/${item.protocol || 'unknown'}`);
             const pairs = values
                 .filter(item => item.type === 'candidate-pair' && (item.nominated || item.state === 'failed' || item.state === 'succeeded'))
                 .map(pair => {
@@ -103,6 +106,7 @@ export function createPeerConnection(signaling, localStream, remoteId) {
                     return `${pair.state || 'unknown'} ${local?.candidateType || '?'}→${remote?.candidateType || '?'} ${local?.protocol || '?'}`;
                 });
             console.info(`[WebRTC] Local candidate types for ${remoteId}: ${[...new Set(types)].join(', ') || 'none'}`);
+            console.info(`[WebRTC] Remote candidate types for ${remoteId}: ${[...new Set(remoteTypes)].join(', ') || 'none'}`);
             if (pairs.length) {
                 console.info(`[WebRTC] Candidate pairs for ${remoteId}: ${[...new Set(pairs)].join('; ')}`);
             }
@@ -322,6 +326,7 @@ export function createPeerConnection(signaling, localStream, remoteId) {
         createOffer,
         handleSignal,
         restartIce,
+        logIceDiagnostics: logGatheredCandidateTypes,
         addOrReplaceTrack,
         replaceVideoTrack,
         onTrack(callback) { onTrackCallback = callback; },
