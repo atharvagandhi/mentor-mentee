@@ -23,6 +23,7 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     let lastOfferAt = 0;
     let rapidOfferCount = 0;
     let signalChain = Promise.resolve();
+    let outgoingIceSignalChain = Promise.resolve();
     const processedDescriptions = new Set();
     const polite = String(signaling.selfId || '') > String(remoteId || '');
 
@@ -37,12 +38,23 @@ export function createPeerConnection(signaling, localStream, remoteId) {
     }
 
     pc.onicecandidate = event => {
-        // Avoid sending endOfCandidates (null) over Firestore because out-of-order
-        // writes can deliver null before the final trickle candidate.
-        if (!event.candidate) return;
-        signaling.sendSignal(remoteId, { candidate: event.candidate.toJSON() }).then(sent => {
-            if (!sent) console.error('[WebRTC] ICE update could not be sent to the peer. Check meeting signaling permissions and connectivity.');
-        });
+        // Firestore writes are independent requests and can be observed out of
+        // order. Queue all candidates, then send end-of-candidates after the
+        // final candidate so the receiver can close this ICE gathering round.
+        const iceSignal = event.candidate
+            ? { candidate: event.candidate.toJSON() }
+            : { endOfCandidates: true };
+        outgoingIceSignalChain = outgoingIceSignalChain
+            .then(async () => {
+                if (pc.connectionState === 'closed') return;
+                const sent = await signaling.sendSignal(remoteId, iceSignal);
+                if (!sent) {
+                    console.error('[WebRTC] ICE update could not be sent to the peer. Check meeting signaling permissions and connectivity.');
+                }
+            })
+            .catch(error => {
+                console.error('[WebRTC] ICE update failed:', error?.message || error);
+            });
     };
 
     pc.oniceconnectionstatechange = () => {
