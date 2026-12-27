@@ -55,7 +55,7 @@ const routes = {
   '/admin/settings': './pages/admin/settings.js',
   '/admin/security-logs': './pages/admin/security-logs.js',
   '/admin/infrastructure': './pages/admin/infrastructure.js',
-  '/meeting-room': './pages/meeting-room.js'
+  '/meeting-room': './pages/meeting-room.js?v=28'
 };
 
 const authFreeRoutes = ['/landing', '/login', '/register'];

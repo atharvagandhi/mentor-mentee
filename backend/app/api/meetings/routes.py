@@ -39,6 +39,9 @@ async def get_meeting_ice_servers(user=Depends(get_current_user)):
         {"urls": "stun:stun.cloudflare.com:3478"},
         {"urls": "stun:stun.l.google.com:19302"},
         {"urls": "stun:stun1.l.google.com:19302"},
+        {"urls": "stun:stun2.l.google.com:19302"},
+        {"urls": "stun:stun3.l.google.com:19302"},
+        {"urls": "stun:stun4.l.google.com:19302"},
     ]
     urls = [value.strip() for value in settings.TURN_URLS.split(",") if value.strip()]
     secret = settings.TURN_SHARED_SECRET.strip()

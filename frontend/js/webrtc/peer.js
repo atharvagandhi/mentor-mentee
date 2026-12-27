@@ -2,7 +2,7 @@
  * @fileoverview RTCPeerConnection lifecycle and ICE candidate exchanges
  * @module peer
  */
-import { STUN_SERVERS } from '/js/config.js?v=2';
+import { STUN_SERVERS } from '/js/config.js?v=3';
 
 let activeIceServers = STUN_SERVERS.iceServers;
 
@@ -99,12 +99,12 @@ export function createPeerConnection(signaling, localStream, remoteId) {
                 .filter(item => item.type === 'remote-candidate')
                 .map(item => `${item.candidateType || 'unknown'}/${item.protocol || 'unknown'}`);
             const pairs = values
-                .filter(item => item.type === 'candidate-pair' && (item.nominated || item.state === 'failed' || item.state === 'succeeded'))
+                .filter(item => item.type === 'candidate-pair')
                 .map(pair => {
                     const local = report.get(pair.localCandidateId);
                     const remote = report.get(pair.remoteCandidateId);
-                    return `${pair.state || 'unknown'} ${local?.candidateType || '?'}→${remote?.candidateType || '?'} ${local?.protocol || '?'}`;
-                });
+                    return `${pair.state || 'unknown'}${pair.nominated ? '/nominated' : ''} ${local?.candidateType || '?'}→${remote?.candidateType || '?'} ${local?.protocol || '?'}`;
+                }).slice(0, 12);
             console.info(`[WebRTC] Local candidate types for ${remoteId}: ${[...new Set(types)].join(', ') || 'none'}`);
             console.info(`[WebRTC] Remote candidate types for ${remoteId}: ${[...new Set(remoteTypes)].join(', ') || 'none'}`);
             if (pairs.length) {
