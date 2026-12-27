@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
 import { createSignaling } from '/js/webrtc/signaling.js?v=5';
-import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=15';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=16';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';

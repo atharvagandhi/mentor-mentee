@@ -271,7 +271,7 @@ async function handleRoute() {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const cacheBuster = attempt > 1 ? `&_retry=${Date.now()}` : '';
-        const moduleVersion = path === '/meeting-room' ? 28 : 27;
+        const moduleVersion = path === '/meeting-room' ? 29 : 27;
         module = await import(`${modulePath}?v=${moduleVersion}${cacheBuster}`);
         break;
       } catch (err) {
