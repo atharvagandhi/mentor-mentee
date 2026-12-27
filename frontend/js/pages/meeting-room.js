@@ -2416,7 +2416,7 @@ export async function render(container) {
       return driveRes;
     }).catch(driveErr => {
       console.warn('Google Drive upload notice:', driveErr.message);
-      showToast('Recording downloaded locally (Drive sync pending)', 'info');
+      showToast('Recording was downloaded to this device, but cloud storage failed. It may not be available after this session.', 'warning');
       return null;
     });
 
@@ -4729,7 +4729,11 @@ ${actionSummary}
     }
 
     if (stepDrive) {
-      stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Google Drive!</span>';
+      if (driveFileId && uploadedDriveRecording?.storage === 'google_drive') {
+        stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Google Drive.</span>';
+      } else {
+        stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Cloud recording is unavailable; only the local download is available.</span>';
+      }
     }
 
     // 3. Audio Transcription & AI Insights Extraction
@@ -4994,7 +4998,7 @@ ${actionSummary}
           sumDrive.href = driveUrl;
           sumDrive.textContent = '📁 View / Listen in Google Drive';
         } else {
-          sumDrive.textContent = 'Recording preserved locally on server';
+          sumDrive.textContent = 'Cloud recording unavailable; check the local download';
           sumDrive.href = '#';
         }
       }
@@ -5025,7 +5029,11 @@ ${actionSummary}
     }
 
     const riskEmoji = finalRisk === 'HIGH' ? '🔴' : finalRisk === 'MEDIUM' ? '🟡' : '🟢';
-    showToast(`✅ Voice recording saved to Drive & full report generated! Risk: ${riskEmoji} ${finalRisk}`, 'success');
+    if (!driveFileId || insights.aiFallback) {
+      showToast(`Report draft is ready, but verify it: ${!driveFileId ? 'cloud recording unavailable; ' : ''}${insights.aiFallback ? 'AI provider unavailable; ' : ''}Risk: ${riskEmoji} ${finalRisk}`, 'warning');
+    } else {
+      showToast(`✅ Voice recording saved to Drive & report draft generated. Risk: ${riskEmoji} ${finalRisk}`, 'success');
+    }
   }
 
   window.addEventListener('hashchange', cleanup, { once: true });

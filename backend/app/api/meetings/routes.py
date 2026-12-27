@@ -791,14 +791,17 @@ async def upload_meeting_recording(
     mentor_name = (meeting.get("mentorName") if meeting else None) or user.get("name") or "Mentor"
     meeting_date = (meeting.get("date") if meeting else None) or get_timestamp()
 
-    result = await drive_service.upload_recording(
-        file_bytes=contents,
-        filename=filename,
-        mime_type=mime_type,
-        meeting_id=meeting_id,
-        mentor_name=mentor_name,
-        meeting_date=meeting_date
-    )
+    try:
+        result = await drive_service.upload_recording(
+            file_bytes=contents,
+            filename=filename,
+            mime_type=mime_type,
+            meeting_id=meeting_id,
+            mentor_name=mentor_name,
+            meeting_date=meeting_date
+        )
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     if result.get("storage") == "google_drive" and result.get("fileId"):
         await drive_service.share_file_with_users(
             result["fileId"], _recording_recipient_emails(repo, meeting)

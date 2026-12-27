@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     GOOGLE_SERVICE_ACCOUNT_PATH: str = ''
     GROQ_API_KEY: str = ''
     GEMINI_API_KEY: str = ''
+    GEMINI_MODEL: str = 'gemini-3.8-flash'
     NVIDIA_API_KEY: str = ''
     # Optional coturn-compatible REST credentials or static TURN credentials for WebRTC relay fallback.
     TURN_URLS: str = ''
@@ -47,14 +48,18 @@ class Settings(BaseSettings):
             origin = configured_origin.strip().rstrip('/')
             if not origin:
                 continue
+            # Render configurations sometimes use CORS_ORIGINS=* by habit.
+            # Wildcard CORS cannot be combined safely with credentials, so
+            # interpret that legacy value as the published portal origin.
+            if origin == '*':
+                origin = 'https://mentormenteemitadt.netlify.app'
             parsed = urlparse(origin)
             try:
                 parsed.port
             except ValueError as error:
                 raise ValueError('CORS_ORIGINS contains an invalid port') from error
             if (
-                origin == '*'
-                or parsed.scheme not in {'http', 'https'}
+                parsed.scheme not in {'http', 'https'}
                 or not parsed.netloc
                 or parsed.path
                 or parsed.params

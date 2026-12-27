@@ -74,17 +74,26 @@ def _model_or_default(candidate: str | None, allowed: set[str], default: str) ->
     return candidate if candidate in allowed else default
 
 
+def _provider_availability() -> dict[str, bool]:
+    return {
+        "nvidia": bool(settings.NVIDIA_API_KEY.strip()),
+        "gemini": bool(settings.GEMINI_API_KEY.strip()),
+        "groq": bool(settings.GROQ_API_KEY.strip()),
+    }
+
+
 @router.get("/status")
 def status(user=Depends(get_current_user)):
     """Report provider configuration without exposing credentials."""
-    providers = []
-    if settings.NVIDIA_API_KEY.strip():
-        providers.append("NVIDIA")
-    if settings.GEMINI_API_KEY.strip():
-        providers.append("Gemini (fallback and audio transcription)")
-    if settings.GROQ_API_KEY.strip():
-        providers.append("Groq (fallback)")
-    return {"configured": bool(providers), "providers": providers}
+    availability = _provider_availability()
+    providers = [name for name, available in availability.items() if available]
+    return {
+        "configured": bool(providers),
+        "providers": providers,
+        "chatConfigured": availability["nvidia"] or availability["gemini"] or availability["groq"],
+        "transcriptionConfigured": availability["gemini"] or availability["groq"],
+        "geminiModel": settings.GEMINI_MODEL,
+    }
 
 
 @router.post("/chat")
@@ -127,7 +136,11 @@ async def execute_ai_chat(data: ChatRequest) -> dict:
 
         gemini_key = settings.GEMINI_API_KEY.strip()
         if gemini_key:
-            selected = _model_or_default(data.geminiModel, GEMINI_MODELS, "gemini-3.8-flash")
+            selected = _model_or_default(
+                data.geminiModel or settings.GEMINI_MODEL,
+                GEMINI_MODELS,
+                "gemini-3.8-flash",
+            )
             system_text = "\n\n".join(message["content"] for message in messages if message["role"] == "system")
             contents = []
             for message in messages:
@@ -197,7 +210,16 @@ async def execute_ai_chat(data: ChatRequest) -> dict:
                     logger.warning("Groq chat (%s) error (%s)", model, type(error).__name__)
                     continue
 
-    raise HTTPException(status_code=503, detail="AI provider is unavailable or not configured on the server")
+    availability = _provider_availability()
+    if not any(availability.values()):
+        raise HTTPException(
+            status_code=503,
+            detail="AI providers are not configured on the server. Set NVIDIA_API_KEY, GEMINI_API_KEY, or GROQ_API_KEY in the backend environment.",
+        )
+    raise HTTPException(
+        status_code=503,
+        detail="Configured AI providers could not complete the request. Check provider key validity, model access, quota, and backend deployment logs.",
+    )
 
 
 @router.post("/transcribe")
@@ -328,9 +350,10 @@ async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) ->
 
         gemini_key = settings.GEMINI_API_KEY.strip()
         if gemini_key:
+            gemini_model = _model_or_default(settings.GEMINI_MODEL, GEMINI_MODELS, "gemini-3.8-flash")
             try:
                 response = await client.post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent",
                     headers={"x-goog-api-key": gemini_key},
                     json={
                         "contents": [{"parts": [
@@ -353,11 +376,19 @@ async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) ->
                         for part in ((result.get("candidates") or [{}])[0].get("content") or {}).get("parts", [])
                     ).strip()
                     if text:
-                        return {"text": text, "model": "gemini-3.8-flash"}
+                        return {"text": text, "model": gemini_model}
                     logger.warning("Gemini transcription returned an empty transcript for %s", upload_name)
                 else:
                     logger.warning("Gemini transcription failed with HTTP %s", response.status_code)
             except httpx.HTTPError as error:
                 logger.warning("Gemini transcription error (%s)", type(error).__name__)
 
-    raise HTTPException(status_code=503, detail="Audio transcription service is unavailable or not configured on the server")
+    if not settings.GEMINI_API_KEY.strip() and not settings.GROQ_API_KEY.strip():
+        raise HTTPException(
+            status_code=503,
+            detail="Audio transcription is not configured. Set GEMINI_API_KEY or GROQ_API_KEY in the backend environment.",
+        )
+    raise HTTPException(
+        status_code=503,
+        detail="Configured transcription providers could not transcribe this recording. Check key validity, model access, quota, and backend deployment logs.",
+    )

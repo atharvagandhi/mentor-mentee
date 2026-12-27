@@ -177,9 +177,17 @@ class DriveService:
                     meeting_date=meeting_date
                 )
             except Exception as e:
-                logger.error(f"Drive upload failed, using fallback storage: {e}")
+                logger.error("Google Drive upload failed (%s)", type(e).__name__)
 
-        # Fallback local persistence so recording is securely preserved
+        # Render's instance filesystem is ephemeral. Do not report a local file
+        # as durably stored there; it disappears on restart/redeploy and leaves
+        # a recording reference that later returns 404.
+        if os.environ.get("RENDER", "").strip().lower() == "true":
+            raise RuntimeError(
+                "Google Drive recording storage is unavailable. Configure GOOGLE_SERVICE_ACCOUNT_JSON and grant that service account access to the Drive folder."
+            )
+
+        # Local fallback is only suitable for non-ephemeral development servers.
         return await self._fallback_storage(
             file_bytes=file_bytes,
             filename=filename,
