@@ -55,7 +55,7 @@ const routes = {
   '/admin/settings': './pages/admin/settings.js',
   '/admin/security-logs': './pages/admin/security-logs.js',
   '/admin/infrastructure': './pages/admin/infrastructure.js',
-  '/meeting-room': './pages/meeting-room.js?v=28'
+  '/meeting-room': './pages/meeting-room.js'
 };
 
 const authFreeRoutes = ['/landing', '/login', '/register'];
@@ -271,7 +271,8 @@ async function handleRoute() {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const cacheBuster = attempt > 1 ? `&_retry=${Date.now()}` : '';
-        module = await import(`${modulePath}?v=27${cacheBuster}`);
+        const moduleVersion = path === '/meeting-room' ? 28 : 27;
+        module = await import(`${modulePath}?v=${moduleVersion}${cacheBuster}`);
         break;
       } catch (err) {
         lastImportError = err;

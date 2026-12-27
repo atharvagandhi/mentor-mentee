@@ -1,6 +1,6 @@
 import { showModal } from '/js/components/modal.js';
-import { createSignaling } from '/js/webrtc/signaling.js?v=4';
-import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=14';
+import { createSignaling } from '/js/webrtc/signaling.js?v=5';
+import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=15';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
 import { navigateTo } from '/js/router.js';
@@ -1210,22 +1210,11 @@ export async function render(container) {
     updateGridClass();
   }
 
-  function createPeer(id, name, userId = null, { replaceExisting = false } = {}) {
+  function createPeer(id, name, offer, userId = null) {
     if (peers.has(id)) return peers.get(id);
     const identity = { userId, name: name || 'Participant' };
-    const stalePeerIds = [...peerIdentities.entries()]
-      .filter(([peerId, person]) => peerId !== id && sameMeetingPerson(person, identity))
-      .map(([peerId]) => peerId);
-    if (stalePeerIds.length > 0) {
-      const hasLivePeer = stalePeerIds.some(peerId => {
-        const state = peers.get(peerId)?.pc?.iceConnectionState;
-        return state === 'connected' || state === 'completed' || state === 'checking';
-      });
-      if (!replaceExisting && hasLivePeer) return null;
-      // Clean up stale peer entries from a previous session so reconnects succeed.
-      stalePeerIds.forEach(staleId => removePeer(staleId));
-      participants = participants.filter(person => !stalePeerIds.includes(person.id));
-    }
+    if (participants.some(person => person.id !== id && sameMeetingPerson(person, identity))) return null;
+    if ([...peerIdentities.entries()].some(([peerId, person]) => peerId !== id && sameMeetingPerson(person, identity))) return null;
     peerIdentities.set(id, identity);
     const peer = createPeerConnection(signaling, localStream, id);
     let remoteStream = remoteMediaStreams.get(id);
@@ -1235,45 +1224,19 @@ export async function render(container) {
     }
     let restartAttempts = 0;
     let reconnectTimer = null;
-    let checkingTimer = null;
     let connectionFailureNotified = false;
 
-    const scheduleIceRestart = () => {
-      if (peer.pc.iceConnectionState === 'connected' || peer.pc.iceConnectionState === 'completed' || peer.pc.connectionState === 'closed') {
-        return;
-      }
-      if (restartAttempts >= 2) {
+    const restartIceOnce = () => {
+      // The peer module assigns one endpoint as the restart initiator.
+      if (restartAttempts >= 1) {
         if (!connectionFailureNotified) {
           connectionFailureNotified = true;
           showToast('Direct media connection failed on this network. A TURN relay may be required.', 'warning');
         }
         return;
       }
-      if (peer.polite) {
-        // Polite peer waits briefly for the impolite peer's restart offer before warning.
-        if (!connectionFailureNotified && !reconnectTimer) {
-          reconnectTimer = setTimeout(() => {
-            reconnectTimer = null;
-            const state = peer.pc.iceConnectionState;
-            if (state === 'failed' || state === 'disconnected') {
-              connectionFailureNotified = true;
-              showToast('Direct media connection failed on this network. A TURN relay may be required.', 'warning');
-            }
-          }, 9000);
-        }
-        return;
-      }
-      if (peer.restartIce && peer.restartIce()) {
-        restartAttempts += 1;
-        if (reconnectTimer) clearTimeout(reconnectTimer);
-        reconnectTimer = setTimeout(() => {
-          reconnectTimer = null;
-          const state = peer.pc.iceConnectionState;
-          if (state !== 'connected' && state !== 'completed' && state !== 'closed') {
-            scheduleIceRestart();
-          }
-        }, 6500);
-      }
+      if (peer.restartIce && !peer.restartIce()) return;
+      restartAttempts += 1;
     };
 
     peer.onTrack(stream => {
@@ -1297,40 +1260,23 @@ export async function render(container) {
     peer.pc.addEventListener('iceconnectionstatechange', () => {
       const state = peer.pc.iceConnectionState;
       if (state === 'connected' || state === 'completed') {
-        if (checkingTimer) clearTimeout(checkingTimer);
-        checkingTimer = null;
         if (reconnectTimer) clearTimeout(reconnectTimer);
         reconnectTimer = null;
         restartAttempts = 0;
         connectionFailureNotified = false;
       } else if (state === 'failed') {
-        if (checkingTimer) clearTimeout(checkingTimer);
-        checkingTimer = null;
         if (reconnectTimer) clearTimeout(reconnectTimer);
         reconnectTimer = null;
-        scheduleIceRestart();
-      } else if (state === 'checking' && !checkingTimer) {
-        checkingTimer = setTimeout(() => {
-          checkingTimer = null;
-          if (peer.pc.iceConnectionState !== 'checking') return;
-          console.warn(`[WebRTC] ICE is still checking after 12 seconds for peer ${id}.`);
-          peer.logIceDiagnostics();
-          scheduleIceRestart();
-        }, 12_000);
+        restartIceOnce();
       } else if (state === 'disconnected' && !reconnectTimer) {
-        if (checkingTimer) clearTimeout(checkingTimer);
-        checkingTimer = null;
         reconnectTimer = setTimeout(() => {
           reconnectTimer = null;
-          if (peer.pc.iceConnectionState === 'disconnected') scheduleIceRestart();
-        }, 4000);
+          if (peer.pc.iceConnectionState === 'disconnected') restartIceOnce();
+        }, 5000);
       }
     });
 
-    // Both peers can learn about each other through different Firestore event
-    // paths (initial roster and peer-joined). Pick one offerer from the stable
-    // polite/impolite tie-break so those paths cannot start crossed offers.
-    if (!peer.polite) peer.createOffer().catch(handleError);
+    if (offer) peer.createOffer().catch(handleError);
     return peer;
   }
 
@@ -1672,28 +1618,25 @@ export async function render(container) {
         participants = [{ id: message.id, userId: user.id, name: user.name, isHost: isMentor }, ...dedupedPeers];
         renderRoster(participants, waitingList);
         dedupedPeers.forEach(person => {
-          createPeer(person.id, person.name, person.userId || null);
+          createPeer(person.id, person.name, true, person.userId || null);
         });
       });
 
       signaling.onMessage('peer-joined', message => {
-        // Guard: don't add self
+        // Guard: don't add self or duplicate entries
         if (message.id === signaling.selfId) return;
-        const staleMatches = participants.filter(person => person.id !== message.id && sameMeetingPerson(person, message));
-        if (staleMatches.length) {
-          // A user refreshed or reconnected with a new signaling ID; replace the stale peer cleanly.
-          staleMatches.forEach(person => removePeer(person.id));
-          participants = participants.filter(person => person.id === signaling.selfId || !sameMeetingPerson(person, message));
-        }
+        if (participants.some(person => person.id === message.id || sameMeetingPerson(person, message))) return;
         participants = participants.filter(p => p.id !== message.id);
         participants.push({ id: message.id, userId: message.userId || null, name: message.name, isHost: message.isHost });
         renderRoster(participants, waitingList);
-        createPeer(message.id, message.name, message.userId || null, { replaceExisting: true });
+        createPeer(message.id, message.name, false, message.userId || null);
         showToast(`${message.name} joined the meeting`, 'info');
       });
 
       signaling.onMessage('signal', message => {
-        const peer = createPeer(message.from, message.name, message.userId || null);
+        const identity = { userId: message.userId || null, name: message.name || 'Participant' };
+        if (participants.some(person => person.id !== message.from && sameMeetingPerson(person, identity))) return;
+        const peer = createPeer(message.from, message.name, false, message.userId || null);
         peer?.handleSignal(message.signal).catch(handleError);
       });
 
