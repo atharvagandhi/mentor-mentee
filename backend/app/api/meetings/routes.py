@@ -536,9 +536,19 @@ async def save_private_report(meeting_id: str, data: dict, user=Depends(get_curr
         "transcriptSource",
     }
     report = {key: value for key, value in data.items() if key in allowed_fields}
+    submitted_ai_notes = data.get("aiNotes") if isinstance(data.get("aiNotes"), dict) else None
+    submitted_meeting_notes = data.get("meetingNotes") if isinstance(data.get("meetingNotes"), dict) else None
     private_ref = repo.db.collection("meeting_private").document(meeting_id)
-    private_snapshot = private_ref.get()
-    private_data = private_snapshot.to_dict() or {} if private_snapshot.exists else {}
+    # When the caller submits the complete report and AI notes together, a
+    # merge write preserves other private fields. Avoid reading the same
+    # private document before that write. Legacy partial saves still read it
+    # so existing report/transcript fields can be preserved server-side.
+    complete_report_submission = submitted_ai_notes is not None and submitted_meeting_notes is not None
+    if complete_report_submission:
+        private_data = {}
+    else:
+        private_snapshot = private_ref.get()
+        private_data = private_snapshot.to_dict() or {} if private_snapshot.exists else {}
     previous_report = private_data.get("report") if isinstance(private_data.get("report"), dict) else {}
     previous_notes = private_data.get("aiNotes") if isinstance(private_data.get("aiNotes"), dict) else {}
     report = {
@@ -598,10 +608,46 @@ async def save_private_report(meeting_id: str, data: dict, user=Depends(get_curr
 
     saved_at = get_timestamp()
     private_update = {"report": report, "updatedAt": saved_at}
-    if private_ai_notes:
+    if submitted_ai_notes is not None:
+        # Save report and AI notes together in one backend request so the
+        # meeting and private document do not need duplicate lookups.
+        submitted_ai_notes = {
+            key: value for key, value in submitted_ai_notes.items()
+            if key in {
+                "topic", "description", "issuesDiscussed", "transcript", "extractedSentences",
+                "actionItems", "tasks", "confidentialObservations", "remarks", "riskSignals",
+                "riskLevel", "requiresEscalation", "transcriptSource", "transcriptLength",
+                "recordingUrl", "recordingDownloadUrl", "analysisVersion", "generatedAt", "generatedBy",
+            }
+        }
+        submitted_ai_notes["savedAt"] = saved_at
+        private_update["aiNotes"] = submitted_ai_notes
+    elif private_ai_notes:
         private_update["aiNotes"] = private_ai_notes
     private_ref.set(private_update, merge=True)
-    repo.update(meeting_id, {"hasAiNotes": True, "updatedAt": saved_at})
+    meeting_update = {"hasAiNotes": bool(submitted_ai_notes or private_ai_notes), "updatedAt": saved_at}
+    if submitted_ai_notes is not None:
+        current_notes = meeting.get("notes") if isinstance(meeting.get("notes"), dict) else {}
+        safe_notes = {}
+        if submitted_meeting_notes is not None:
+            safe_notes = {
+                key: value for key, value in submitted_meeting_notes.items()
+                if key in {
+                    "description", "issuesDiscussed", "actionTaken", "actionItems", "tasks",
+                    "remarks", "summary", "aiGenerated", "aiGeneratedAt",
+                }
+            }
+        meeting_update["notes"] = {
+            **current_notes,
+            **safe_notes,
+            "description": submitted_ai_notes.get("description") or meeting.get("description") or "",
+            "issuesDiscussed": submitted_ai_notes.get("issuesDiscussed") or "",
+            "actionTaken": submitted_ai_notes.get("actionItems") or "",
+            "tasks": submitted_ai_notes.get("tasks") or [],
+            "remarks": submitted_ai_notes.get("remarks") or "",
+            "summary": submitted_ai_notes.get("issuesDiscussed") or "",
+        }
+    repo.update(meeting_id, meeting_update)
     return {"success": True, "meetingId": meeting_id}
 
 

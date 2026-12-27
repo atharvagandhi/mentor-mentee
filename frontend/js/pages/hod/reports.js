@@ -399,14 +399,11 @@ export async function render(container) {
           const targetMeeting = meetings.find(x => x.id === mId);
           if (targetMeeting) {
             try {
-              const [reportResult, notesResult] = await Promise.all([
-                MeetingService.getReport(mId),
-                MeetingService.getAINotes(mId)
-              ]);
+              const reportResult = await MeetingService.getReport(mId);
               exportMeetingSessionReport({
                 ...targetMeeting,
                 report: reportResult?.report || {},
-                aiNotes: notesResult?.aiNotes || {}
+                aiNotes: reportResult?.aiNotes || {}
               });
             } catch (error) {
               showToast(error.message || 'Could not load the private meeting report.', 'error');
@@ -425,12 +422,9 @@ export async function render(container) {
           let rpt = {};
           let ai = {};
           try {
-            const [reportResult, notesResult] = await Promise.all([
-              MeetingService.getReport(mId),
-              MeetingService.getAINotes(mId)
-            ]);
+            const reportResult = await MeetingService.getReport(mId);
             rpt = reportResult?.report || {};
-            ai = notesResult?.aiNotes || {};
+            ai = reportResult?.aiNotes || {};
           } catch (error) {
             showToast(error.message || 'Could not load the private meeting report.', 'error');
             return;

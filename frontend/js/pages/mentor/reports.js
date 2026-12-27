@@ -510,14 +510,11 @@ export async function render(container) {
           return;
         }
         try {
-          const [reportResult, notesResult] = await Promise.all([
-            MeetingService.getReport(m.id),
-            MeetingService.getAINotes(m.id)
-          ]);
+          const reportResult = await MeetingService.getReport(m.id);
           exportMeetingSessionReport({
             ...m,
             report: reportResult?.report || {},
-            aiNotes: notesResult?.aiNotes || {}
+            aiNotes: reportResult?.aiNotes || {}
           });
         } catch (error) {
           showToast(error.message || 'Could not load the private meeting report.', 'error');
@@ -575,15 +572,11 @@ export async function render(container) {
         body.innerHTML = '<div style="display:flex;justify-content:center;padding:40px;"><div class="spinner"></div><span style="margin-left:12px;color:var(--text-muted);">AI generating enhanced report...</span></div>';
 
         try {
-          const [privateReportResult, privateNotesResult, recordingResult] = await Promise.all([
-            MeetingService.getReport(m.id).catch(() => ({})),
-            MeetingService.getAINotes(m.id).catch(() => ({})),
-            MeetingService.getRecording(m.id).catch(() => ({}))
-          ]);
+          const privateReportResult = await MeetingService.getReport(m.id).catch(() => ({}));
           const meetingData = {
             ...m,
             report: privateReportResult?.report || m.report || {},
-            aiNotes: privateNotesResult?.aiNotes || m.aiNotes || {}
+            aiNotes: privateReportResult?.aiNotes || m.aiNotes || {}
           };
           const studentProfile = students.find(s => s.id === m.studentId) || {};
           const hasCurrentIssueSummary = Number(meetingData.report?.analysisVersion) >= 3
@@ -591,7 +584,7 @@ export async function render(container) {
             && meetingData.report.issuesDiscussed.trim().length > 4
             && !/^(n|na|nil|none|not recorded\.?)$/i.test(meetingData.report.issuesDiscussed.trim());
           let reportTranscript = meetingData.report?.transcript || meetingData.aiNotes?.transcript || '';
-          if (!hasCurrentIssueSummary && recordingResult?.hasRecording) {
+          if (!hasCurrentIssueSummary && m.hasRecording) {
             try {
               const storedTranscript = await MeetingService.transcribeStoredRecording(m.id);
               if (storedTranscript?.text?.trim()) reportTranscript = storedTranscript.text.trim();
@@ -774,19 +767,14 @@ export async function render(container) {
             // Keep reports private on the server; meeting documents contain only student-safe notes.
             let saveFailed = false;
             try {
-              await MeetingService.saveReport(m.id, updatedReport);
-              await MeetingService.saveAINotes(m.id, updatedAiNotes);
-              await MeetingService.update(m.id, {
-                hasAiNotes: true,
-                notes: {
-                  ...(m.notes || {}),
-                  issuesDiscussed,
-                  actionTaken: actionItems,
-                  actionItems,
-                  remarks,
-                  aiGenerated: true,
-                  aiGeneratedAt: new Date().toISOString()
-                }
+              await MeetingService.saveReport(m.id, updatedReport, updatedAiNotes, {
+                ...(m.notes || {}),
+                issuesDiscussed,
+                actionTaken: actionItems,
+                actionItems,
+                remarks,
+                aiGenerated: true,
+                aiGeneratedAt: new Date().toISOString()
               });
 
               // Update local memory

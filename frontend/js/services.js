@@ -761,9 +761,12 @@ export const MeetingService = {
     return deepEscape(await api.get(`/meetings/${id}/ai-notes`));
   },
 
-  async saveReport(id, report) {
+  async saveReport(id, report, aiNotes = null, meetingNotes = null) {
     const { api } = await import('/js/api.js');
-    return api.post(`/meetings/${id}/report`, report);
+    const payload = { ...report };
+    if (aiNotes) payload.aiNotes = aiNotes;
+    if (meetingNotes) payload.meetingNotes = meetingNotes;
+    return api.post(`/meetings/${id}/report`, payload);
   },
 
   async getReport(id) {

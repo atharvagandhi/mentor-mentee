@@ -3928,20 +3928,7 @@ ${actionSummary}
         savedAt: new Date().toISOString()
       };
 
-      await MeetingService.update(meetingId, {
-        report: reportData,
-        hasAiNotes: true,
-        notes: {
-          ...(meeting.notes || {}),
-          description: reportData.description,
-          issuesDiscussed,
-          actionTaken: actionItems,
-          remarks,
-          confidentialObservations
-        }
-      });
-
-      await MeetingService.saveAINotes(meetingId, {
+      const aiNotes = {
         topic: reportData.topic,
         description: reportData.description,
         issuesDiscussed,
@@ -3952,6 +3939,13 @@ ${actionSummary}
         requiresEscalation: Boolean(insights.requiresEscalation),
         transcriptSource: 'session-report',
         generatedAt: new Date().toISOString()
+      };
+      await MeetingService.saveReport(meetingId, reportData, aiNotes, {
+        ...(meeting.notes || {}),
+        description: reportData.description,
+        issuesDiscussed,
+        actionTaken: actionItems,
+        remarks
       });
 
       showToast('Meeting report saved successfully.', 'success');
@@ -4937,20 +4931,7 @@ ${actionSummary}
 
     // Save AI notes and update meeting document
     try {
-      await MeetingService.saveAINotes(meetingId, aiNotes);
-      await MeetingService.saveReport(meetingId, reportData);
-      await MeetingService.update(meetingId, {
-        hasAiNotes: true,
-        notes: {
-          ...(meeting.notes || {}),
-          description: insights.description || meeting.description || '',
-          issuesDiscussed: finalIssues,
-          actionTaken: finalActions,
-          tasks: finalTasks,
-          remarks: finalRemarks,
-          summary: finalIssues
-        }
-      });
+      await MeetingService.saveReport(meetingId, reportData, aiNotes);
     } catch (saveErr) {
       console.warn('Meeting report persistence notice:', saveErr);
     }
