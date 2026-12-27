@@ -4743,8 +4743,10 @@ ${actionSummary}
       stepAi.innerHTML = '<span class="step-icon">🧠</span> <span>Transcribing audio &amp; extracting Agenda &amp; Issues Discussed...</span>';
     }
 
-    let combinedTranscript = fullTranscriptLog.join('\n');
-    let transcriptSource = fullTranscriptLog.length > 0 ? 'live-captions' : 'session-notes';
+    const liveCaptionsTranscript = fullTranscriptLog.join('\n').trim();
+    let combinedTranscript = liveCaptionsTranscript;
+    let transcriptSource = liveCaptionsTranscript ? 'live-captions' : 'session-notes';
+    let rejectedPartialAudioTranscript = false;
     // Transcribe the in-memory recording directly first (avoids redundant Drive download
     // latency/failures and ensures fresh audio is transcribed verbatim).
     if (audioBlob && audioBlob.size > 0) {
@@ -4752,14 +4754,29 @@ ${actionSummary}
         showToast('🎙️ Transcribing the complete meeting recording...', 'info');
         const deepTranscript = await AIService.transcribeAudioBlob(audioBlob);
         if (deepTranscript && deepTranscript.trim().length > 0) {
-          combinedTranscript = deepTranscript.trim();
-          transcriptSource = 'audio+whisper';
+          const normalizedDeepTranscript = deepTranscript.trim();
+          // Do not replace a session-long caption log with a suspiciously short
+          // recording transcript. This protects the report from the provider
+          // returning only the first few seconds of a longer meeting.
+          const audioTranscriptLooksPartial = recSeconds >= 120
+            && liveCaptionsTranscript.length >= 300
+            && normalizedDeepTranscript.length < liveCaptionsTranscript.length * 0.55
+            && normalizedDeepTranscript.length < 1800;
+          if (audioTranscriptLooksPartial) {
+            rejectedPartialAudioTranscript = true;
+            transcriptSource = 'live-captions (audio transcript appeared incomplete)';
+            console.warn('[Meeting report] Audio transcript was much shorter than live captions; preserving the longer session transcript.');
+            showToast('Audio transcription returned only part of the meeting. Keeping the longer live transcript for the report.', 'warning');
+          } else {
+            combinedTranscript = normalizedDeepTranscript;
+            transcriptSource = 'audio+whisper';
+          }
         }
       } catch (audioErr) {
         console.warn('Direct audio transcription notice:', audioErr.message);
       }
     }
-    if (driveFileId && transcriptSource !== 'audio+whisper') {
+    if (driveFileId && transcriptSource !== 'audio+whisper' && !rejectedPartialAudioTranscript) {
       try {
         showToast('🎙️ Transcribing the stored meeting recording...', 'info');
         const storedTranscript = await MeetingService.transcribeStoredRecording(meetingId);
@@ -4794,11 +4811,19 @@ ${actionSummary}
       });
     } catch (aiErr) {
       console.warn('AI insight extraction notice:', aiErr);
-      insights = {};
+      insights = { aiFallback: true };
     }
 
     if (stepAi) {
-      stepAi.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#047857;font-weight:600;">AI draft prepared from available session notes.</span>';
+      const incompleteAudioNote = transcriptSource.includes('appeared incomplete')
+        ? ' Audio transcription was incomplete; the longer live transcript was used.'
+        : '';
+      const fallbackNote = insights.aiFallback
+        ? ' AI provider was unavailable, so verify the notes against the transcript.'
+        : '';
+      const statusColor = transcriptSource.includes('appeared incomplete') || insights.aiFallback ? '#b45309' : '#047857';
+      const statusIcon = transcriptSource.includes('appeared incomplete') || insights.aiFallback ? '⚠️' : '✅';
+      stepAi.innerHTML = `<span class="step-icon" style="color:${statusColor};">${statusIcon}</span> <span style="color:${statusColor};font-weight:600;">${insights.aiFallback ? 'Draft prepared from available transcript and notes.' : 'AI draft prepared from the meeting transcript.'}${incompleteAudioNote}${fallbackNote}</span>`;
     }
 
     // 4. Fill Whole Report Points
@@ -4866,6 +4891,7 @@ ${actionSummary}
         .map(attendee => ({ name: attendee.name, enrollment: attendee.enrollment || '' })),
       issuesDiscussed: finalIssues, // Issues Discussed
       transcript: combinedTranscript,
+      transcriptSource,
       extractedSentences: cleanExtractedSentences || finalIssues,
       actionItems: finalActions, // Action Taken & Remedial Measures
       remarks: finalRemarks, // Additional Remarks

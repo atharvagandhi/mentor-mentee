@@ -262,6 +262,26 @@ def _clean_whisper_transcript(payload: dict) -> str:
     return raw_text
 
 
+def _whisper_transcript_is_truncated(payload: dict) -> bool:
+    """Detect a transcript that only covers the start of a longer recording.
+
+    Whisper reports both the decoded media duration and segment end times. If
+    speech ends far before the media ends, the result may have been cut short
+    (the failure mode that previously replaced a full live transcript with
+    only the opening seconds). Long pauses are possible, so use a generous
+    threshold and let the next provider try before rejecting the result.
+    """
+    duration = payload.get("duration")
+    segments = payload.get("segments")
+    if not isinstance(duration, (int, float)) or duration < 120 or not isinstance(segments, list) or not segments:
+        return False
+    ends = [segment.get("end") for segment in segments if isinstance(segment, dict) and isinstance(segment.get("end"), (int, float))]
+    if not ends:
+        return False
+    tail_gap = max(0, float(duration) - max(ends))
+    return tail_gap > max(90, float(duration) * 0.25)
+
+
 async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) -> dict:
     """Transcribe supplied audio bytes through configured server-side providers."""
     clean_mime = (mime_type or "audio/webm").split(";")[0].lower().strip()
@@ -290,9 +310,16 @@ async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) ->
                     files={"file": (upload_name, audio, clean_mime)},
                 )
                 if response.is_success:
-                    text = _clean_whisper_transcript(response.json())
+                    payload = response.json()
+                    text = _clean_whisper_transcript(payload)
                     if text:
-                        return {"text": text, "model": "whisper-large-v3-turbo"}
+                        if _whisper_transcript_is_truncated(payload):
+                            logger.warning(
+                                "Groq Whisper transcript covered only the beginning of a %ss recording; trying fallback provider",
+                                int(payload.get("duration", 0)),
+                            )
+                        else:
+                            return {"text": text, "model": "whisper-large-v3-turbo", "complete": True}
                     logger.warning("Groq Whisper returned an empty or filtered transcript for %s", upload_name)
                 else:
                     logger.warning("Groq Whisper transcription failed with HTTP %s", response.status_code)

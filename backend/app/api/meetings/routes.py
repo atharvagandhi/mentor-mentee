@@ -533,6 +533,7 @@ async def save_private_report(meeting_id: str, data: dict, user=Depends(get_curr
         "confidentialNotes", "riskLevel", "riskSignals", "tasks", "department",
         "preparedBy", "checkedBy", "verifiedBy", "hodName", "savedAt", "aiGenerated",
         "verifiedAt", "generatedAt", "analysisVersion", "recordingUrl", "recordingDownloadUrl",
+        "transcriptSource",
     }
     report = {key: value for key, value in data.items() if key in allowed_fields}
     private_ref = repo.db.collection("meeting_private").document(meeting_id)
