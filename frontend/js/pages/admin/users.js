@@ -10,6 +10,7 @@ import { showToast } from '/js/components/toast.js';
 import { parseImportFile, isRowObjectEmpty } from '/js/excel-import.js';
 import { escapeHtml } from '/js/utils.js';
 import { confirmVoiceAction } from '/js/components/voice-dialog.js';
+import { api } from '/js/api.js';
 
 /** Returns a coloured role badge HTML string for display in user tables. */
 function roleBadge(r) {
@@ -62,10 +63,9 @@ export async function render(container) {
   const pageSize = 20;
 
   try {
-    const [students, faculty] = await Promise.all([
-      StudentService.getAll(),
-      FacultyService.getAll()
-    ]);
+    const { students, faculty } = user.role === 'HOD'
+      ? await api.get('/hod/directory')
+      : { students: await StudentService.getAll(), faculty: await FacultyService.getAll() };
     allUsers = [
       ...students.map(s => ({ ...s, role: s.role || 'STUDENT' })),
       ...faculty.map(f  => ({ ...f, role: f.role || 'FACULTY' }))
@@ -120,7 +120,7 @@ export async function render(container) {
               <td>
                 <button class="btn btn-xs btn-secondary btn-view-profile" data-id="${u.id}">View</button>
                 ${(u.role||'').toUpperCase() === 'STUDENT' ? `<a href="#/mentor/booklet?studentId=${u.id}" class="btn btn-xs btn-primary" style="margin-left:4px;">Booklet</a>` : ''}
-                ${!u.isApproved ? `<button class="btn btn-xs btn-primary btn-approve" style="margin-left:4px;" data-id="${u.id}" data-role="${u.role}">Approve</button>` : ''}
+                ${!u.isApproved && (user.role !== 'HOD' || String(u.role || '').toUpperCase() === 'FACULTY') ? `<button class="btn btn-xs btn-primary btn-approve" style="margin-left:4px;" data-id="${u.id}" data-role="${u.role}">Approve</button>` : ''}
                 ${(u.role||'').toUpperCase() === 'STUDENT' && u.mentorId ? `<button class="btn btn-xs btn-secondary btn-unassign-mentor" style="margin-left:4px;" data-id="${u.id}" data-name="${(u.name||'').replace(/"/g,'&quot;')}" title="Unassign Mentor" data-voice-confirm="false">Unassign</button>` : ''}
                 ${user.role === 'ADMIN' ? `<button class="btn btn-xs btn-danger btn-delete-user" style="margin-left:4px;" data-id="${u.id}" data-name="${(u.name||'').replace(/"/g,'&quot;')}" data-role="${u.role}" data-voice-confirm="false">Delete</button>` : ''}
               </td>
@@ -188,7 +188,8 @@ export async function render(container) {
         btn.disabled = true; btn.textContent = '...';
         try {
           const { StudentService } = await import('/js/services.js');
-          await StudentService.unassignMentor(id);
+          if (user.role === 'HOD') await api.put(`/hod/students/${encodeURIComponent(id)}/unassign`, {});
+          else await StudentService.unassignMentor(id);
           showToast('Mentor unassigned successfully.', 'success');
           const u = allUsers.find(x => x.id === id);
           if (u) u.mentorId = null;

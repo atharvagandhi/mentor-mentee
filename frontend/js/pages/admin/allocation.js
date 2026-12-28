@@ -9,6 +9,7 @@ import { getMentorsForSelectedClasses, exportMultiClassMentorsReport } from '/js
 import { openMultiClassMentorsModal } from '/js/components/multi-class-mentors-modal.js';
 import { escapeHtml } from '/js/utils.js';
 import { confirmVoiceAction } from '/js/components/voice-dialog.js';
+import { api } from '/js/api.js';
 
 export async function render(container) {
   const user = getUserProfile();
@@ -61,6 +62,16 @@ export async function render(container) {
   }
 
   async function loadData() {
+    if (user.role === 'HOD') {
+      const data = await api.get('/hod/allocation');
+      allStudents = Array.isArray(data.students) ? data.students : [];
+      mentors = Array.isArray(data.mentors) ? data.mentors : [];
+      allDepartments = Array.isArray(data.departments) ? data.departments.map(item => ({
+        value: item.id ? `id:${item.id}` : item.name,
+        label: item.name || 'Department'
+      })) : [];
+      unassignedStudents = allStudents.filter(student => !student.mentorId && !student.secondaryMentorId);
+    } else {
     if (!referencesBackfilled) {
       await DepartmentService.backfillReferences();
       referencesBackfilled = true;
@@ -74,6 +85,8 @@ export async function render(container) {
     unassignedStudents = unassigned;
     mentors = allMentors;
     allStudents = fullStudentList;
+    allDepartments = [];
+    }
 
     assignedPairs = allStudents
       .filter(s => s.mentorId || s.secondaryMentorId)
@@ -109,7 +122,7 @@ export async function render(container) {
       return a.studentName.localeCompare(b.studentName);
     });
 
-    const departmentMap = new Map();
+    const departmentMap = new Map(allDepartments.map(item => [item.value, item]));
     [...allStudents, ...mentors].filter(item => item.department).forEach(item => {
       const value = item.departmentId ? `id:${item.departmentId}` : item.department;
       if (!departmentMap.has(value)) departmentMap.set(value, {
@@ -616,7 +629,8 @@ export async function render(container) {
         if (!await confirmVoiceAction('Unassign Primary Mentor from this student?')) return;
         btn.disabled = true; btn.textContent = '...';
         try {
-          await StudentService.unassignMentor(id, 'primary');
+          if (user.role === 'HOD') await api.put(`/hod/students/${encodeURIComponent(id)}/unassign`, { which: 'primary' });
+          else await StudentService.unassignMentor(id, 'primary');
           showToast('Primary mentor unassigned', 'success');
           await loadData();
           buildUI();
@@ -633,7 +647,8 @@ export async function render(container) {
         if (!await confirmVoiceAction('Unassign Co-Mentor from this student?')) return;
         btn.disabled = true; btn.textContent = '...';
         try {
-          await StudentService.unassignMentor(id, 'secondary');
+          if (user.role === 'HOD') await api.put(`/hod/students/${encodeURIComponent(id)}/unassign`, { which: 'secondary' });
+          else await StudentService.unassignMentor(id, 'secondary');
           showToast('Co-mentor unassigned', 'success');
           await loadData();
           buildUI();
@@ -650,7 +665,8 @@ export async function render(container) {
         if (!await confirmVoiceAction('Unassign ALL mentors from this student?')) return;
         btn.disabled = true; btn.textContent = '...';
         try {
-          await StudentService.unassignMentor(id, 'all');
+          if (user.role === 'HOD') await api.put(`/hod/students/${encodeURIComponent(id)}/unassign`, { which: 'all' });
+          else await StudentService.unassignMentor(id, 'all');
           showToast('All mentors unassigned', 'success');
           await loadData();
           buildUI();
@@ -755,7 +771,11 @@ export async function render(container) {
         try {
           const studentIdsArray = Array.from(tickedStudentIds);
           const isSecondary = selectedAllocationRole === 'SECONDARY';
-          await AllocationService.batchAssign(studentIdsArray, selectedMentor.id, isSecondary);
+          if (user.role === 'HOD') {
+            await api.post('/hod/allocation/assign', { studentIds: studentIdsArray, mentorId: selectedMentor.id, isSecondary });
+          } else {
+            await AllocationService.batchAssign(studentIdsArray, selectedMentor.id, isSecondary);
+          }
 
           showToast(`Successfully allocated ${studentIdsArray.length} student(s) to ${selectedMentor.name} as ${isSecondary ? 'Co-Mentor' : 'Primary Mentor'}!`, 'success');
 
@@ -783,10 +803,13 @@ export async function render(container) {
         btnAuto.textContent = 'Allocating...';
 
         try {
-          const results = await AllocationService.autoAllocate(dept, (count, total) => {
-            btnAuto.textContent = `Allocating (${count}/${total})...`;
-          });
-          showToast(`Auto-allocated ${results.length} student(s)!`, 'success');
+          const results = user.role === 'HOD'
+            ? await api.post('/hod/allocation/auto-allocate', {})
+            : await AllocationService.autoAllocate(dept, (count, total) => {
+                btnAuto.textContent = `Allocating (${count}/${total})...`;
+              });
+          const allocated = Number(results?.allocated ?? results?.length ?? 0);
+          showToast(`Auto-allocated ${allocated} student(s)!`, 'success');
           await loadData();
           buildUI();
         } catch (err) {
@@ -811,9 +834,12 @@ export async function render(container) {
         btnUnallot.textContent = 'Resetting...';
 
         try {
-          const count = await AllocationService.unallotAll(dept, (processed, total) => {
-            btnUnallot.textContent = `Resetting (${processed}/${total})...`;
-          });
+          const result = user.role === 'HOD'
+            ? await api.post('/hod/allocation/unassign', {})
+            : await AllocationService.unallotAll(dept, (processed, total) => {
+                btnUnallot.textContent = `Resetting (${processed}/${total})...`;
+              });
+          const count = Number(result?.unassigned ?? result ?? 0);
           showToast(`Successfully unallocated ${count} student(s)! You can now run Auto-Allocate.`, 'success');
           await loadData();
           buildUI();
