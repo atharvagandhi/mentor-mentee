@@ -2,7 +2,7 @@
 // Self-registration flow for students and faculty; pending approval before access is granted.
 import { register } from '../auth.js';
 import { api } from '../api.js';
-import { navigateTo } from '../router.js';
+import { navigateTo } from '../router.js?v=38';
 import { showToast } from '../components/toast.js';
 import { renderTermsCheckbox, initTermsTriggers } from '../components/terms-modal.js';
 import { t, renderLanguageSelector } from '../i18n.js';

@@ -3,7 +3,7 @@ import { createSignaling } from '/js/webrtc/signaling.js?v=5';
 import { createPeerConnection, setMeetingIceServers } from '/js/webrtc/peer.js?v=16';
 import { getLocalStream, toggleCamera, toggleMic, shareScreen, stopScreenShare, createAudioEnergyMonitor } from '/js/webrtc/media.js';
 import { getUserProfile } from '/js/auth.js';
-import { navigateTo } from '/js/router.js';
+import { navigateTo } from '/js/router.js?v=38';
 import { showToast } from '/js/components/toast.js';
 import { MeetingService, TaskService, NotificationService } from '/js/services.js';
 import { exportMeetingSessionReport } from '/js/report-export.js';

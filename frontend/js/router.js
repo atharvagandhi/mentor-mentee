@@ -399,6 +399,8 @@ document.addEventListener('click', (e) => {
     if (e.target.closest('#sidebar-toggle')) {
         e.preventDefault();
         e.stopPropagation();
+        if (e.__luminaSidebarToggleHandled) return;
+        e.__luminaSidebarToggleHandled = true;
         if (isMobile) {
             const isOpen = sidebar?.classList.toggle('open') || false;
             backdrop?.classList.toggle('visible', isOpen);

@@ -3,7 +3,7 @@ import { createSidebar } from '/js/components/sidebar.js';
 import { createHeader } from '/js/components/header.js';
 import { ChatService, StudentService, FacultyService, MeetingService } from '/js/services.js';
 import { escapeHtml } from '/js/utils.js';
-import { navigateTo } from '/js/router.js';
+import { navigateTo } from '/js/router.js?v=38';
 import { showToast } from '/js/components/toast.js';
 
 let currentChatUnsubscribe = null;

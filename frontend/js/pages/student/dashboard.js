@@ -1,7 +1,7 @@
 // Student � Dashboard Page
 // Displays personal academic overview, mentor info, upcoming sessions, and notifications.
 import { getUserProfile } from '/js/auth.js';
-import { navigateTo } from '/js/router.js';
+import { navigateTo } from '/js/router.js?v=38';
 import { createSidebar } from '/js/components/sidebar.js';
 import { createHeader } from '/js/components/header.js';
 import { showToast } from '/js/components/toast.js';

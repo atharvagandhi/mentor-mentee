@@ -3,7 +3,7 @@
  * @module login
  */
 import { login, forgotPassword } from '../auth.js';
-import { navigateTo } from '../router.js';
+import { navigateTo } from '../router.js?v=38';
 import { showToast } from '../components/toast.js';
 import { t, renderLanguageSelector } from '../i18n.js';
 
