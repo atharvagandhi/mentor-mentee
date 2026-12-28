@@ -8,6 +8,7 @@ from app.repositories.faculty_repository import FacultyRepository
 from app.firebase.client import firebase_auth
 from app.core.role_claims import claims_for_account
 from app.repositories.student_repository import StudentRepository
+from app.repositories.department_repository import DepartmentRepository
 from app.core.exceptions import NotFoundException, ForbiddenException, BadRequestException
 from app.utils.helpers import get_timestamp
 
@@ -30,17 +31,181 @@ def _department_scope(user: dict) -> str:
 def _same_department(user: dict, record: dict) -> bool:
     user_id = user.get("departmentId")
     record_id = record.get("departmentId")
-    if user_id or record_id:
-        return bool(user_id and record_id and user_id == record_id)
+    if user_id and record_id:
+        return user_id == record_id
+    # Older profiles may only have the department name while newer HOD profiles
+    # have a department ID. Compare the legacy placement fields in that case.
+    user_department = str(user.get("department") or "").strip().casefold()
+    record_department = str(record.get("department") or "").strip().casefold()
+    if not user_department or user_department != record_department:
+        return False
     user_school = user.get("schoolId")
     record_school = record.get("schoolId")
-    if user_school or record_school:
-        return bool(user_school and record_school and user_school == record_school
-                    and user.get("department") == record.get("department"))
-    return bool(user.get("department")) and user.get("department") == record.get("department")
+    if user_school and record_school:
+        return user_school == record_school
+    user_school_name = str(user.get("schoolName") or "").strip().casefold()
+    record_school_name = str(record.get("schoolName") or "").strip().casefold()
+    if user_school_name and record_school_name:
+        return user_school_name == record_school_name
+    # Do not combine records that identify different schools, even if one record
+    # is missing its school ID. Legacy single-school records have no school data.
+    return not (user_school or record_school or user_school_name or record_school_name)
+
+
+def _department_records(user: dict):
+    scope = _department_scope(user)
+    if not scope:
+        return [], []
+    def load_scoped(repository):
+        department_name = str(user.get("department") or "").strip()
+        if user.get("departmentId") and department_name:
+            # Include older profiles that have the department name but no
+            # departmentId field, then enforce school/department scope below.
+            records = repository.query(filters=[("departmentId", "==", user["departmentId"])])
+            records += repository.query(filters=[("department", "==", department_name)])
+            return list({item["id"]: item for item in records if _same_department(user, item)}.values())
+        return [item for item in repository.get_by_department(scope) if _same_department(user, item)]
+
+    students = load_scoped(StudentRepository())
+    faculty = load_scoped(FacultyRepository())
+    return students, faculty
+
 
 def get_hod_user(user = Depends(require_role(UserRole.HOD))):
     return user
+
+
+@router.get("/directory")
+def get_directory(user=Depends(get_hod_user)):
+    students, faculty = _department_records(user)
+    return {"students": students, "faculty": faculty}
+
+
+@router.get("/allocation")
+def get_allocation_data(user=Depends(get_hod_user)):
+    students, faculty = _department_records(user)
+    mentors = [item for item in faculty if str(item.get("role") or "").upper() in {"FACULTY", "MENTOR", "HOD"}]
+    departments = DepartmentRepository().get_all()
+    department_id = user.get("departmentId")
+    department_name = str(user.get("department") or "").strip().casefold()
+    departments = [item for item in departments if
+        (department_id and item.get("id") == department_id)
+        or (department_name and str(item.get("name") or "").strip().casefold() == department_name
+            and (not user.get("schoolId") or item.get("schoolId") == user.get("schoolId")))]
+    return {"students": students, "mentors": mentors, "departments": departments}
+
+
+@router.post("/allocation/assign")
+def assign_students(data: dict, user=Depends(get_hod_user)):
+    student_ids = list(dict.fromkeys(str(item) for item in data.get("studentIds", []) if item))
+    mentor_id = str(data.get("mentorId") or "")
+    is_secondary = data.get("isSecondary") is True
+    if not student_ids or len(student_ids) > 50 or not mentor_id:
+        raise BadRequestException("Select between 1 and 50 students and a mentor")
+    student_repo = StudentRepository()
+    faculty_repo = FacultyRepository()
+    mentor = faculty_repo.get_by_id(mentor_id)
+    if not mentor or not _same_department(user, mentor):
+        raise ForbiddenException("You can only assign mentors within your department")
+    if not AllocationService._eligible_mentor(mentor):
+        raise BadRequestException("Selected user is not eligible to mentor students")
+    students = [student_repo.get_by_id(student_id) for student_id in student_ids]
+    if any(not student for student in students):
+        raise NotFoundException("One or more selected students could not be found")
+    if any(not _same_department(user, student) for student in students):
+        raise ForbiddenException("You can only assign students within your department")
+    field = "secondaryMentorId" if is_secondary else "mentorId"
+    changes = [student for student in students if student.get(field) != mentor_id]
+    if int(mentor.get("assignedStudentCount") or 0) + len(changes) > int(mentor.get("maxStudents") or 20):
+        raise BadRequestException("Selected mentor does not have enough capacity for this batch")
+    for student in students:
+        if (student.get("mentorId") if is_secondary else student.get("secondaryMentorId")) == mentor_id:
+            raise BadRequestException("Primary and secondary mentors must be different")
+    if is_secondary:
+        for student in changes:
+            previous_id = student.get(field)
+            student_repo.update(student["id"], {
+                field: mentor_id,
+                "mentorIds": list(dict.fromkeys([student.get("mentorId"), mentor_id] if student.get("mentorId") else [mentor_id])),
+                "updatedAt": get_timestamp(),
+            })
+            if previous_id and previous_id != mentor_id:
+                previous = faculty_repo.get_by_id(previous_id)
+                if previous:
+                    faculty_repo.update(previous_id, {"assignedStudentCount": max(0, int(previous.get("assignedStudentCount") or 0) - 1)})
+            faculty_repo.update(mentor_id, {"assignedStudentCount": int(mentor.get("assignedStudentCount") or 0) + 1})
+            mentor["assignedStudentCount"] = int(mentor.get("assignedStudentCount") or 0) + 1
+    else:
+        service = AllocationService()
+        department_records = DepartmentRepository().get_all()
+        for student in changes:
+            service.manual_allocate(student["id"], mentor_id, department_records)
+            mentor["assignedStudentCount"] = int(mentor.get("assignedStudentCount") or 0) + 1
+    return {"status": "success", "allocated": len(changes)}
+
+
+@router.post("/allocation/auto-allocate")
+def auto_allocate_department(user=Depends(get_hod_user)):
+    scope = _department_scope(user)
+    if not scope:
+        raise BadRequestException("Your HOD account is missing a department assignment")
+    return AllocationService().auto_allocate(scope)
+
+
+@router.post("/allocation/unassign")
+def unassign_department_students(user=Depends(get_hod_user)):
+    students, faculty = _department_records(user)
+    faculty_by_id = {item["id"]: item for item in faculty}
+    changed = 0
+    for student in students:
+        primary = student.get("mentorId")
+        secondary = student.get("secondaryMentorId")
+        if not primary and not secondary:
+            continue
+        StudentRepository().update(student["id"], {
+            "mentorId": None,
+            "secondaryMentorId": None,
+            "mentorIds": [],
+            "updatedAt": get_timestamp(),
+        })
+        for mentor_id in {primary, secondary} - {None, ""}:
+            mentor = faculty_by_id.get(mentor_id)
+            if mentor:
+                mentor["assignedStudentCount"] = max(0, int(mentor.get("assignedStudentCount") or 0) - 1)
+                FacultyRepository().update(mentor_id, {"assignedStudentCount": mentor["assignedStudentCount"]})
+        changed += 1
+    return {"status": "success", "unassigned": changed}
+
+
+@router.put("/students/{student_id}/unassign")
+def unassign_student(student_id: str, data: dict = None, user=Depends(get_hod_user)):
+    student_repo = StudentRepository()
+    faculty_repo = FacultyRepository()
+    student = student_repo.get_by_id(student_id)
+    if not student:
+        raise NotFoundException("Student not found")
+    if not _same_department(user, student):
+        raise ForbiddenException("You can only update students in your department")
+    which = str((data or {}).get("which") or "all").lower()
+    if which not in {"all", "primary", "secondary"}:
+        raise BadRequestException("Invalid mentor assignment type")
+    updates = {"updatedAt": get_timestamp()}
+    mentor_ids = set()
+    if which in {"all", "primary"} and student.get("mentorId"):
+        mentor_ids.add(student["mentorId"])
+        updates["mentorId"] = None
+    if which in {"all", "secondary"} and student.get("secondaryMentorId"):
+        mentor_ids.add(student["secondaryMentorId"])
+        updates["secondaryMentorId"] = None
+    next_primary = None if which in {"all", "primary"} else student.get("mentorId")
+    next_secondary = None if which in {"all", "secondary"} else student.get("secondaryMentorId")
+    updates["mentorIds"] = list(dict.fromkeys(item for item in (next_primary, next_secondary) if item))
+    student_repo.update(student_id, updates)
+    for mentor_id in mentor_ids:
+        mentor = faculty_repo.get_by_id(mentor_id)
+        if mentor:
+            faculty_repo.update(mentor_id, {"assignedStudentCount": max(0, int(mentor.get("assignedStudentCount") or 0) - 1)})
+    return {"status": "success", "studentId": student_id}
 
 @router.get("/dashboard")
 def get_dashboard(user = Depends(get_hod_user), report_service: ReportService = Depends()):
