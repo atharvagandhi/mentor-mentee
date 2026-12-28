@@ -59,7 +59,7 @@ export function createHeader(title, user, notificationCount = 0) {
   return `
     <header class="header">
       <div class="header-leading">
-        <button id="sidebar-toggle" class="header-icon-btn" type="button" aria-label="Open navigation" aria-expanded="false" style="cursor:pointer;user-select:none;">
+        <button id="sidebar-toggle" class="header-icon-btn" type="button" aria-label="Open navigation" aria-controls="app-sidebar" aria-expanded="false" style="cursor:pointer;user-select:none;">
           <i class="ph ph-list" style="font-size:1.5rem;pointer-events:none;"></i>
         </button>
         <div>

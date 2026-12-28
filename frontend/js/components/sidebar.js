@@ -89,7 +89,7 @@ export function createSidebar(role, activePath, context = '') {
 
   return `
     <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Close navigation"></button>
-    <aside class="sidebar">
+    <aside class="sidebar" id="app-sidebar">
       <div class="sidebar-logo">
         <img src="/assets/images/mit_adt_logo.png" alt="MIT-ADT University Logo" class="sidebar-logo-img">
         <span>Lumina<small>${portalSubtitle}</small></span>

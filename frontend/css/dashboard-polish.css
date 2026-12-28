@@ -118,6 +118,13 @@
 
   .dashboard-layout .sidebar-backdrop:not(.visible) { opacity: 0; pointer-events: none; }
   .dashboard-layout .sidebar-backdrop.visible { opacity: 1; pointer-events: auto; }
+  .dashboard-layout #sidebar-toggle {
+    position: relative;
+    z-index: 11;
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: manipulation;
+  }
   .dashboard-layout .header { min-height: 62px; padding: 8px 14px; }
   .dashboard-layout .page-content { padding: 18px 16px 96px; }
 }
@@ -156,10 +163,30 @@
 }
 
 @media (max-width: 480px) {
-  .dashboard-layout .header { min-height: 56px; padding: 6px 10px; }
-  .dashboard-layout .header-title { max-width: 118px; font-size: 0.9rem; }
-  .dashboard-layout .header-icon-btn { width: 36px; height: 36px; }
+  .dashboard-layout .header {
+    min-height: 56px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .dashboard-layout .header-leading { gap: 7px; }
+  .dashboard-layout .header-kicker { display: none; }
+  .dashboard-layout .header-title { max-width: 112px; font-size: 0.88rem; }
+  .dashboard-layout #sidebar-toggle { width: 42px; min-width: 42px; min-height: 42px; }
+  .dashboard-layout .header-actions { flex: 0 0 auto; gap: 5px; }
+  .dashboard-layout #global-ai-copilot-btn,
+  .dashboard-layout #global-web-issue-btn,
+  .dashboard-layout #global-pdf-guide-btn,
+  .dashboard-layout #lumina-global-lang-toggle { display: none !important; }
+  .dashboard-layout #global-header-profile-btn { padding: 3px !important; gap: 0 !important; }
+  .dashboard-layout #global-header-profile-btn .header-user-name,
+  .dashboard-layout #global-header-profile-btn > .ph-caret-down { display: none; }
+  .dashboard-layout .header-icon-btn,
+  .dashboard-layout .notification-bell { width: 38px; min-width: 38px; height: 38px; }
   .dashboard-layout .page-content { padding: 14px 12px 100px; }
+  .dashboard-layout #users-wrap,
+  .dashboard-layout #alloc-content { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .dashboard-layout #users-wrap .data-table,
+  .dashboard-layout #alloc-content .data-table { min-width: 680px; }
   .dashboard-layout .stats-grid,
   .dashboard-layout .stats-grid[style],
   .dashboard-layout div[style*="grid-template-columns:repeat(5"],

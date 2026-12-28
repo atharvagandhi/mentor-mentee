@@ -404,10 +404,13 @@ document.addEventListener('click', (e) => {
             backdrop?.classList.toggle('visible', isOpen);
             document.body.classList.toggle('sidebar-open', isOpen);
             menuButton?.setAttribute('aria-expanded', String(isOpen));
+            menuButton?.setAttribute('aria-label', isOpen ? 'Close navigation' : 'Open navigation');
         } else {
             const isCollapsed = sidebar?.classList.toggle('collapsed') || false;
             menuButton?.setAttribute('aria-expanded', String(!isCollapsed));
+            menuButton?.setAttribute('aria-label', isCollapsed ? 'Expand navigation' : 'Collapse navigation');
         }
+        return;
     }
     
     if (e.target.closest('#sidebar-backdrop') || (isMobile && e.target.closest('.sidebar-item'))) {
@@ -415,6 +418,31 @@ document.addEventListener('click', (e) => {
         backdrop?.classList.remove('visible');
         document.body.classList.remove('sidebar-open');
         menuButton?.setAttribute('aria-expanded', 'false');
+        menuButton?.setAttribute('aria-label', 'Open navigation');
     }
+}, true);
+
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const sidebar = document.querySelector('.sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const menuButton = document.getElementById('sidebar-toggle');
+    sidebar?.classList.remove('open');
+    backdrop?.classList.remove('visible');
+    document.body.classList.remove('sidebar-open');
+    menuButton?.setAttribute('aria-expanded', 'false');
+    menuButton?.setAttribute('aria-label', 'Open navigation');
+});
+
+window.addEventListener('resize', () => {
+    if (window.innerWidth <= 992) return;
+    const sidebar = document.querySelector('.sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const menuButton = document.getElementById('sidebar-toggle');
+    sidebar?.classList.remove('open');
+    backdrop?.classList.remove('visible');
+    document.body.classList.remove('sidebar-open');
+    menuButton?.setAttribute('aria-label', sidebar?.classList.contains('collapsed') ? 'Expand navigation' : 'Collapse navigation');
+    menuButton?.setAttribute('aria-expanded', String(!sidebar?.classList.contains('collapsed')));
 });
 
