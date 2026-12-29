@@ -64,9 +64,19 @@ class SupabaseStorageService:
                 response = await client.post(self._object_url(object_path), headers=headers, content=file_bytes)
             if response.status_code not in (200, 201):
                 logger.warning("Supabase Storage upload returned HTTP %s", response.status_code)
-                detail = "Supabase Storage rejected the recording upload. Check the bucket and server key."
+                try:
+                    payload = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
+                except ValueError:
+                    payload = {}
+                upstream_message = str(payload.get("message") or payload.get("error") or "").lower() if isinstance(payload, dict) else ""
+                if response.status_code in (401, 403):
+                    detail = "Supabase rejected the server key. In Render, set SUPABASE_SECRET_KEY to the full secret key from Supabase API Keys, then redeploy."
+                elif response.status_code == 404 or "bucket" in upstream_message and "not found" in upstream_message:
+                    detail = f"Supabase Storage bucket '{self.bucket}' was not found. Create a private bucket with this exact name in Supabase Storage."
+                else:
+                    detail = f"Supabase Storage rejected the recording upload (HTTP {response.status_code}). Check that the bucket '{self.bucket}' exists and the full server secret key is configured."
                 if response.status_code in (413, 422):
-                    detail = "Supabase Storage rejected the recording size or file type. Check the bucket upload limit; the Supabase Free plan allows files up to 50 MB."
+                    detail = f"Supabase Storage rejected the recording size or file type (HTTP {response.status_code}). Check the bucket upload limit; the Supabase Free plan allows files up to 50 MB."
                 raise RuntimeError(detail)
         except httpx.HTTPError as error:
             logger.warning("Supabase Storage upload request failed: %s", type(error).__name__)
