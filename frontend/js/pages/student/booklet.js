@@ -80,9 +80,6 @@ export async function render(container) {
                                 <i class="ph ph-calendar-check" style="color:#6366f1;"></i> Mentorship Meets &amp; Sessions
                             </button>
                         </div>
-                        <button class="btn btn-secondary" type="button" onclick="window.print()" style="white-space: nowrap;">
-                            <i class="ph ph-printer"></i> Print / Export PDF
-                        </button>
                     </div>
 
                     <form id="booklet-form">
@@ -367,7 +364,8 @@ export async function render(container) {
                             </div>
                         </div>
 
-                        <div style="margin-top: 24px; display:flex; justify-content:flex-end;">
+                        <div style="margin-top:24px;padding:14px 16px;display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap;background:var(--bg-secondary);border:1px solid var(--border);border-radius:12px;">
+                            <button class="btn btn-secondary" type="button" onclick="window.print()" style="min-height:44px;white-space:nowrap;"><i class="ph ph-printer"></i> Print / Export PDF</button>
                             <button type="submit" class="btn btn-primary btn-lg" style="padding: 14px 28px; font-size: 1.05rem;"><i class="ph ph-floppy-disk" style="font-size:1.2rem; margin-right:8px;"></i> Save Booklet Changes</button>
                         </div>
                     </form>

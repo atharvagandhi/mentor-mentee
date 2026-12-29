@@ -101,9 +101,6 @@ export async function render(container) {
                                 <i class="ph ph-users-three"></i> Mentorship Meets
                             </button>
                         </div>
-                        <button class="btn btn-secondary" type="button" onclick="window.print()" style="white-space: nowrap;">
-                            <i class="ph ph-printer"></i> Print / Export PDF
-                        </button>
                     </div>
 
                     <form id="booklet-form">
@@ -358,8 +355,9 @@ export async function render(container) {
                             </div>
                         </div>
 
-                        <div id="save-bar" style="margin-top: 24px; display:none; justify-content:flex-end;">
-                            <button type="submit" class="btn btn-primary btn-lg" style="padding: 14px 28px; font-size: 1.05rem;"><i class="ph ph-floppy-disk" style="font-size:1.2rem; margin-right:8px;"></i> Save Mentor Logs</button>
+                        <div id="save-bar" style="margin-top:24px;padding:14px 16px;display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap;background:var(--bg-secondary);border:1px solid var(--border);border-radius:12px;">
+                            <button class="btn btn-secondary" type="button" onclick="window.print()" style="min-height:44px;white-space:nowrap;"><i class="ph ph-printer"></i> Print / Export PDF</button>
+                            <button id="save-mentor-logs" type="submit" class="btn btn-primary btn-lg" style="padding:14px 28px;font-size:1.05rem;"><i class="ph ph-floppy-disk" style="font-size:1.2rem;margin-right:8px;"></i> Save Mentor Logs</button>
                         </div>
                     </form>
                 </div>
@@ -524,11 +522,7 @@ export async function render(container) {
             document.getElementById(targetId).hidden = false;
 
             // Show save button only on editable tabs
-            if (targetId === 'tab-academics' || targetId === 'tab-meets') {
-                saveBar.style.display = 'flex';
-            } else {
-                saveBar.style.display = 'none';
-            }
+            document.getElementById('save-mentor-logs').style.display = targetId === 'tab-academics' || targetId === 'tab-meets' ? '' : 'none';
         });
     });
 
