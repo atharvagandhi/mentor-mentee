@@ -2219,6 +2219,7 @@ export async function render(container) {
   let lastRecordingBlob = null; // Full recording blob (audio or video)
   let uploadedDriveRecording = null; // Stored Google Drive upload result
   let recordingUploadPromise = null; // In-flight upload promise to prevent duplicate concurrent uploads
+  let recordingUploadError = '';
   let recordStream = null;
   let recInterval = null;
   let recSeconds = 0;
@@ -2364,6 +2365,7 @@ export async function render(container) {
 
     // Automatically upload recording to Google Drive
     showToast('☁️ Uploading recording to Google Drive folder...', 'info');
+    recordingUploadError = '';
     recordingUploadPromise = MeetingService.uploadRecording(meetingId, blob, {
       mode: recordingMode || 'audio',
       duration: recordingDuration,
@@ -2376,6 +2378,7 @@ export async function render(container) {
       }
       return driveRes;
     }).catch(driveErr => {
+      recordingUploadError = driveErr?.message || 'Google Drive upload failed.';
       console.warn('Google Drive upload notice:', driveErr.message);
       showToast('Recording was downloaded to this device, but cloud storage failed. It may not be available after this session.', 'warning');
       return null;
@@ -4660,7 +4663,7 @@ ${actionSummary}
       }
     }
 
-    if (audioBlob && !driveFileId) {
+    if (audioBlob && !driveFileId && !recordingUploadPromise) {
       try {
         const cleanTopic = (meeting.type || meeting.description || 'Mentorship_Session').replace(/[^a-zA-Z0-9_-]/g, '_');
         recordingUploadPromise = MeetingService.uploadRecording(meetingId, audioBlob, {
@@ -4676,6 +4679,7 @@ ${actionSummary}
           driveFileId = driveRes.fileId || '';
         }
       } catch (driveErr) {
+        recordingUploadError = driveErr?.message || 'Google Drive upload failed.';
         console.warn('Google Drive direct upload notice:', driveErr);
         driveUrl = '';
         driveDownload = '';
@@ -4692,8 +4696,12 @@ ${actionSummary}
     if (stepDrive) {
       if (driveFileId && uploadedDriveRecording?.storage === 'google_drive') {
         stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Google Drive.</span>';
+      } else if (driveFileId && uploadedDriveRecording?.storage === 'local_storage') {
+        stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Recording saved on this server, but Google Drive storage is not active.</span>';
+      } else if (recordingUploadError) {
+        stepDrive.innerHTML = `<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Drive upload failed. The recording was downloaded to this device; report extraction will continue. ${escapeHtml(recordingUploadError.slice(0, 220))}</span>`;
       } else {
-        stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Cloud recording is unavailable; only the local download is available.</span>';
+        stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Recording was downloaded to this device. Google Drive storage is not configured.</span>';
       }
     }
 

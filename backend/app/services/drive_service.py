@@ -177,14 +177,20 @@ class DriveService:
                     meeting_date=meeting_date
                 )
             except Exception as e:
-                logger.error("Google Drive upload failed (%s)", type(e).__name__)
+                logger.error("Google Drive upload failed (%s)", str(e)[:300])
 
         # Render's instance filesystem is ephemeral. Do not report a local file
         # as durably stored there; it disappears on restart/redeploy and leaves
         # a recording reference that later returns 404.
         if os.environ.get("RENDER", "").strip().lower() == "true":
+            if not self.folder_id:
+                detail = "Google Drive folder ID is not configured on the server."
+            elif not token:
+                detail = "Google Drive service-account credentials are missing or invalid. An API key alone cannot upload recordings."
+            else:
+                detail = "Google Drive rejected the upload. Enable the Drive API and grant the configured service account Editor access to the target folder."
             raise RuntimeError(
-                "Google Drive recording storage is unavailable. Configure GOOGLE_SERVICE_ACCOUNT_JSON and grant that service account access to the Drive folder."
+                f"Google Drive recording storage is unavailable. {detail}"
             )
 
         # Local fallback is only suitable for non-ephemeral development servers.
