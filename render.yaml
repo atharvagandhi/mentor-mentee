@@ -22,7 +22,17 @@ services:
         sync: false
       - key: LEGACY_SUPER_ADMIN_EMAIL
         sync: false
+      - key: RECORDING_STORAGE_PROVIDER
+        value: supabase
+      - key: SUPABASE_URL
+        value: https://sbjlgiycwookjhdbkofn.supabase.co
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: meeting-recordings
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: NVIDIA_API_KEY
         sync: false

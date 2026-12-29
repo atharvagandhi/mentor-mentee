@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     GOOGLE_DRIVE_API_KEY: str = ''
     GOOGLE_SERVICE_ACCOUNT_JSON: str = ''
     GOOGLE_SERVICE_ACCOUNT_PATH: str = ''
+    # Optional private Supabase Storage backend for meeting recordings.
+    RECORDING_STORAGE_PROVIDER: str = 'google_drive'
+    SUPABASE_URL: str = ''
+    SUPABASE_SECRET_KEY: str = ''
+    SUPABASE_STORAGE_BUCKET: str = 'meeting-recordings'
     GROQ_API_KEY: str = ''
     GEMINI_API_KEY: str = ''
     GEMINI_MODEL: str = 'gemini-3.8-flash'

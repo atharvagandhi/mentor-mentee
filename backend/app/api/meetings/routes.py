@@ -8,13 +8,14 @@ import re
 import time
 from datetime import datetime
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from google.cloud.firestore_v1.base_query import FieldFilter
 from app.core.dependencies import get_current_user
 from app.core.rate_limit import enforce_rate_limit
 from app.api.ai.routes import ChatMessage, ChatRequest, execute_ai_chat, transcribe_audio_bytes
 from app.services.meeting_service import MeetingService
 from app.services.drive_service import DriveService
+from app.services.supabase_storage_service import SupabaseStorageService
 from app.repositories.meeting_repository import MeetingRepository
 from app.firebase.client import firebase_auth
 from app.core.exceptions import NotFoundException, ForbiddenException, ServiceUnavailableException, BadRequestException
@@ -788,12 +789,21 @@ async def upload_meeting_recording(
 
     filename = os.path.basename(file.filename or f"Meeting_{meeting_id}_{mode}.webm")
 
+    provider = (settings.RECORDING_STORAGE_PROVIDER or "google_drive").strip().lower()
+    if provider not in {"google_drive", "supabase"}:
+        raise HTTPException(status_code=503, detail="Recording storage provider is not configured correctly")
+    if provider == "supabase" and len(contents) > 50 * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail="This recording is over Supabase Free's 50 MB per-file limit. Download it locally or use a storage plan/provider that accepts larger files.",
+        )
     drive_service = DriveService()
     mentor_name = (meeting.get("mentorName") if meeting else None) or user.get("name") or "Mentor"
     meeting_date = (meeting.get("date") if meeting else None) or get_timestamp()
 
     try:
-        result = await drive_service.upload_recording(
+        storage_service = SupabaseStorageService() if provider == "supabase" else drive_service
+        result = await storage_service.upload_recording(
             file_bytes=contents,
             filename=filename,
             mime_type=mime_type,
@@ -835,7 +845,7 @@ async def upload_meeting_recording(
                 "url": result.get("webViewLink", "")
             }
     }
-    if result.get("storage") == "local_storage":
+    if result.get("storage") in {"local_storage", "supabase_storage"}:
         protected_url = f"/api/meetings/{meeting_id}/recording/content"
         rec_update["recordingUrl"] = protected_url
         rec_update["recordingDownloadUrl"] = protected_url
@@ -917,6 +927,8 @@ async def transcribe_stored_meeting_recording(meeting_id: str, user=Depends(get_
                 raise NotFoundException("Recording file not found")
             with open(file_path, "rb") as recording_file:
                 audio = recording_file.read(MAX_MEETING_TRANSCRIPTION_BYTES + 1)
+        elif storage == "supabase_storage":
+            audio = await SupabaseStorageService().download_recording(file_id)
         else:
             audio = await DriveService().download_recording(file_id)
     except ValueError as error:
@@ -932,14 +944,29 @@ async def transcribe_stored_meeting_recording(meeting_id: str, user=Depends(get_
 
 
 @router.get("/{meeting_id}/recording/content")
-def get_meeting_recording_content(meeting_id: str, user = Depends(get_current_user)):
+async def get_meeting_recording_content(meeting_id: str, user = Depends(get_current_user)):
     repo = MeetingRepository()
     meeting = repo.get_by_id(meeting_id)
     if not meeting:
         raise NotFoundException("Meeting not found")
     if not _can_access_meeting(user, meeting):
         raise ForbiddenException("You do not have permission to view this recording")
-    if meeting.get("recordingStorage") != "local_storage":
+    recording_storage = meeting.get("recordingStorage")
+    if recording_storage == "supabase_storage":
+        file_id = str(meeting.get("recordingDriveId") or "")
+        try:
+            content = await SupabaseStorageService().download_recording(file_id, max_bytes=100 * 1024 * 1024)
+        except ValueError as error:
+            raise HTTPException(status_code=413, detail="Stored recording exceeds the download limit") from error
+        except RuntimeError as error:
+            raise ServiceUnavailableException("Stored meeting recording could not be retrieved") from error
+        filename = os.path.basename(meeting.get("recordingFileName") or "meeting-recording.webm").replace('"', "")
+        return Response(
+            content=content,
+            media_type=meeting.get("recordingMimeType", "application/octet-stream"),
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    if recording_storage != "local_storage":
         raise NotFoundException("This recording is not stored on this server")
 
     file_id = str(meeting.get("recordingDriveId") or "")

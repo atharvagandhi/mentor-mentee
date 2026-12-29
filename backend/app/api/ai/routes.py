@@ -420,10 +420,14 @@ async def transcribe_audio_bytes(audio: bytes, filename: str, mime_type: str) ->
             except httpx.HTTPError as error:
                 logger.warning("Gemini transcription error (%s)", type(error).__name__)
 
-    if not settings.GEMINI_API_KEY.strip() and not settings.GROQ_API_KEY.strip():
+    if not any((
+        settings.NVIDIA_API_KEY.strip(),
+        settings.GROQ_API_KEY.strip(),
+        settings.GEMINI_API_KEY.strip(),
+    )):
         raise HTTPException(
             status_code=503,
-            detail="Audio transcription is not configured. Set GEMINI_API_KEY or GROQ_API_KEY in the backend environment.",
+            detail="Audio transcription is not configured. Set NVIDIA_API_KEY, GROQ_API_KEY, or GEMINI_API_KEY in the backend environment.",
         )
     raise HTTPException(
         status_code=503,
