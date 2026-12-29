@@ -494,6 +494,7 @@ export const BookletService = {
 
     // 2. Health & Vitals Section (Weight: 20%)
     const healthFields = [
+      data.health?.bloodGroup,
       data.health?.diet,
       data.health?.exercise,
       data.health?.height,

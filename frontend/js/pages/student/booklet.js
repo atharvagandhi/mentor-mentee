@@ -105,11 +105,11 @@ export async function render(container) {
                                 <div style="flex: 1; min-width: 300px;">
                                     <h4 class="booklet-section-title" style="margin-top:0;"><i class="ph ph-identification-card"></i> Basic Information</h4>
                                     <div class="booklet-grid-3">
-                                        <div class="form-group"><label>Name of the Student</label><input type="text" class="form-control" name="personal.name" value="${safe(bookletData.personal?.name || user.name)}"></div>
-                                        <div class="form-group"><label>Year of Admission</label><input type="text" class="form-control" name="personal.admissionYear" value="${safe(bookletData.personal?.admissionYear)}"></div>
-                                        <div class="form-group"><label>Class</label><input type="text" class="form-control" name="personal.class" value="${safe(bookletData.personal?.class)}"></div>
-                                        <div class="form-group"><label>E-mail ID</label><input type="email" class="form-control" name="personal.email" value="${safe(bookletData.personal?.email || user.email)}"></div>
-                                        <div class="form-group"><label>Date of Birth</label><input type="date" class="form-control" name="personal.dob" value="${safe(bookletData.personal?.dob)}"></div>
+                                        <div class="form-group"><label>Name of the Student <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="text" class="form-control" name="personal.name" value="${safe(bookletData.personal?.name || user.name)}" required></div>
+                                        <div class="form-group"><label>Year of Admission <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="text" class="form-control" name="personal.admissionYear" value="${safe(bookletData.personal?.admissionYear)}" required></div>
+                                        <div class="form-group"><label>Class <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="text" class="form-control" name="personal.class" value="${safe(bookletData.personal?.class)}" required></div>
+                                        <div class="form-group"><label>E-mail ID <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="email" class="form-control" name="personal.email" value="${safe(bookletData.personal?.email || user.email)}" required></div>
+                                        <div class="form-group"><label>Date of Birth <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="date" class="form-control" name="personal.dob" value="${safe(bookletData.personal?.dob)}" required></div>
                                         <div class="form-group"><label>Place of Birth</label><input type="text" class="form-control" name="personal.placeOfBirth" value="${safe(bookletData.personal?.placeOfBirth)}"></div>
                                         <div class="form-group"><label>State</label><input type="text" class="form-control" name="personal.state" value="${safe(bookletData.personal?.state)}"></div>
                                         <div class="form-group"><label>Nationality</label><input type="text" class="form-control" name="personal.nationality" value="${safe(bookletData.personal?.nationality)}"></div>
@@ -124,22 +124,22 @@ export async function render(container) {
                                 <h4 class="booklet-section-title"><i class="ph ph-users"></i> Family Details</h4>
                                 <h5 style="margin-bottom:12px; color:var(--text-secondary);">Father's Details</h5>
                                 <div class="booklet-grid-3">
-                                    <div class="form-group"><label>Father's Full Name</label><input type="text" class="form-control" name="personal.fatherName" value="${safe(bookletData.personal?.fatherName)}"></div>
-                                    <div class="form-group"><label>Occupation</label><input type="text" class="form-control" name="personal.fatherOccupation" value="${safe(bookletData.personal?.fatherOccupation)}"></div>
+                                    <div class="form-group"><label>Father's Full Name <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="text" class="form-control" name="personal.fatherName" value="${safe(bookletData.personal?.fatherName)}" required></div>
+                                    <div class="form-group"><label>Occupation <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="text" class="form-control" name="personal.fatherOccupation" value="${safe(bookletData.personal?.fatherOccupation)}" required></div>
                                     <div class="form-group"><label>Phone (Office)</label><input type="tel" class="form-control" name="personal.fatherPhoneO" value="${safe(bookletData.personal?.fatherPhoneO)}"></div>
                                     <div class="form-group"><label>Phone (Residence)</label><input type="tel" class="form-control" name="personal.fatherPhoneR" value="${safe(bookletData.personal?.fatherPhoneR)}"></div>
-                                    <div class="form-group"><label>Phone (Mobile)</label><input type="tel" class="form-control" name="personal.fatherPhoneM" value="${safe(bookletData.personal?.fatherPhoneM)}"></div>
+                                    <div class="form-group"><label>Phone (Mobile) <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="tel" class="form-control" name="personal.fatherPhoneM" value="${safe(bookletData.personal?.fatherPhoneM)}" required></div>
                                 </div>
 
                                 <div class="divider" style="margin:20px 0;"></div>
 
                                 <h5 style="margin-bottom:12px; color:var(--text-secondary);">Mother's Details</h5>
                                 <div class="booklet-grid-3">
-                                    <div class="form-group"><label>Mother's Full Name</label><input type="text" class="form-control" name="personal.motherName" value="${safe(bookletData.personal?.motherName)}"></div>
-                                    <div class="form-group"><label>Occupation</label><input type="text" class="form-control" name="personal.motherOccupation" value="${safe(bookletData.personal?.motherOccupation)}"></div>
+                                    <div class="form-group"><label>Mother's Full Name <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="text" class="form-control" name="personal.motherName" value="${safe(bookletData.personal?.motherName)}" required></div>
+                                    <div class="form-group"><label>Occupation <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="text" class="form-control" name="personal.motherOccupation" value="${safe(bookletData.personal?.motherOccupation)}" required></div>
                                     <div class="form-group"><label>Phone (Office)</label><input type="tel" class="form-control" name="personal.motherPhoneO" value="${safe(bookletData.personal?.motherPhoneO)}"></div>
                                     <div class="form-group"><label>Phone (Residence)</label><input type="tel" class="form-control" name="personal.motherPhoneR" value="${safe(bookletData.personal?.motherPhoneR)}"></div>
-                                    <div class="form-group"><label>Phone (Mobile)</label><input type="tel" class="form-control" name="personal.motherPhoneM" value="${safe(bookletData.personal?.motherPhoneM)}"></div>
+                                    <div class="form-group"><label>Phone (Mobile) <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label><input type="tel" class="form-control" name="personal.motherPhoneM" value="${safe(bookletData.personal?.motherPhoneM)}" required></div>
                                 </div>
                             </div>
 
@@ -166,6 +166,12 @@ export async function render(container) {
                             <div class="booklet-section">
                                 <h4 class="booklet-section-title"><i class="ph ph-barbell"></i> Diet & Habits</h4>
                                 <div class="booklet-grid-3">
+                                    <div class="form-group"><label>Blood Group <span class="required-mark" aria-label="required" style="color:var(--danger);font-weight:700;">*</span></label>
+                                        <select class="form-control" name="health.bloodGroup" required>
+                                            <option value="">Select blood group...</option>
+                                            ${['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'].map(group => `<option value="${group}" ${safeCheck(bookletData.health?.bloodGroup, group) ? 'selected' : ''}>${group}</option>`).join('')}
+                                        </select>
+                                    </div>
                                     <div class="form-group"><label>Diet</label>
                                         <select class="form-control" name="health.diet">
                                             <option value="">Select...</option>
@@ -491,6 +497,12 @@ export async function render(container) {
     });
 
     const bookletForm = document.getElementById('booklet-form');
+    bookletForm.addEventListener('invalid', (e) => {
+        const tabContent = e.target.closest('.tab-content');
+        if (!tabContent || !tabContent.hidden) return;
+        const tabButton = container.querySelector(`.tab-btn[data-target="${tabContent.id}"]`);
+        tabButton?.click();
+    }, true);
     const phoneOtpControllers = Array.from(bookletForm.querySelectorAll('input[type="tel"][name^="personal."]')).map(input => {
         const field = input.name.split('.').pop();
         return new PhoneOtpController(input, {
@@ -552,6 +564,7 @@ export async function render(container) {
                     permanentAddress: formData.get('personal.permanentAddress')
                 },
                 health: {
+                    bloodGroup: formData.get('health.bloodGroup'),
                     diet: formData.get('health.diet'),
                     exercise: formData.get('health.exercise'),
                     habitTobacco: formData.get('health.habitTobacco') === 'on',

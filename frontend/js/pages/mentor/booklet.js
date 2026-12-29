@@ -180,6 +180,7 @@ export async function render(container) {
                             <div class="booklet-section">
                                 <h4 class="booklet-section-title"><i class="ph ph-barbell"></i> Diet & Habits</h4>
                                 <div class="booklet-grid-3">
+                                    <div class="form-group"><label>Blood Group</label><input type="text" class="form-control" value="${safe(bookletData.health?.bloodGroup)}" readonly></div>
                                     <div class="form-group"><label>Diet</label><input type="text" class="form-control" value="${safe(bookletData.health?.diet)}" readonly></div>
                                     <div class="form-group"><label>Exercise</label><input type="text" class="form-control" value="${safe(bookletData.health?.exercise)}" readonly></div>
                                 </div>
