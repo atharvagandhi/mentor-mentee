@@ -1,7 +1,8 @@
 #lumina-voice-assistant {
   position: fixed;
   left: auto;
-  right: 196px;
+  /* Copilot is fixed at 156px wide with a 24px right inset. Keep a 16px gap. */
+  right: calc(24px + 156px + 16px);
   bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   z-index: 110000;
   font-family: var(--font, 'Inter', sans-serif);

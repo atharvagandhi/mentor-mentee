@@ -83,9 +83,13 @@ export function renderNotifications() {
   if (unread.length > 0) {
     badge.style.display = 'flex';
     badge.textContent = unread.length > 9 ? '9+' : unread.length;
+    badge.setAttribute('aria-label', `${unread.length} unread notification${unread.length === 1 ? '' : 's'}`);
   } else {
     badge.style.display = 'none';
+    badge.removeAttribute('aria-label');
   }
+  const markAll = document.getElementById('global-mark-all-read');
+  if (markAll) markAll.disabled = unread.length === 0;
 
   if (currentNotifications.length === 0) {
     list.innerHTML = `
@@ -120,9 +124,12 @@ document.addEventListener('click', async (e) => {
     // If clicked the bell icon/container, but not inside the dropdown itself
     if (!e.target.closest('#global-notification-dropdown')) {
        dropdown.classList.toggle('show');
+       bell.setAttribute('aria-expanded', dropdown.classList.contains('show') ? 'true' : 'false');
+       if (dropdown.classList.contains('show')) dropdown.querySelector('.notification-item')?.focus();
     }
   } else if (dropdown && dropdown.classList.contains('show') && !e.target.closest('#global-notification-dropdown')) {
     dropdown.classList.remove('show');
+    document.getElementById('global-notification-bell')?.setAttribute('aria-expanded', 'false');
   }
 
   // Click on a notification item
@@ -134,6 +141,7 @@ document.addEventListener('click', async (e) => {
        await NotificationService.markRead(id);
     }
     dropdown.classList.remove('show');
+    document.getElementById('global-notification-bell')?.setAttribute('aria-expanded', 'false');
 
     // Deep navigation based on notification type and user role
     const profile = getUserProfile();
@@ -158,6 +166,22 @@ document.addEventListener('click', async (e) => {
     const user = getCurrentUser();
     if (user) {
       await NotificationService.markAllRead(user.uid);
+    }
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  const bell = e.target.closest?.('#global-notification-bell');
+  if (bell && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    bell.click();
+  } else if (e.key === 'Escape') {
+    const dropdown = document.getElementById('global-notification-dropdown');
+    if (dropdown?.classList.contains('show')) {
+      dropdown.classList.remove('show');
+      const trigger = document.getElementById('global-notification-bell');
+      trigger?.setAttribute('aria-expanded', 'false');
+      trigger?.focus();
     }
   }
 });

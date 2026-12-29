@@ -47,6 +47,122 @@
 .dashboard-layout .notification-bell { flex: 0 0 auto; }
 .dashboard-layout .header-title { font-weight: 750; letter-spacing: -0.025em; }
 
+/* Notification menu: clear unread states, keyboard focus, and safe mobile placement. */
+.dashboard-layout .notification-bell {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e6e8f0;
+  border-radius: 12px;
+  background: #fff;
+  color: #4c3bb5;
+  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.dashboard-layout .notification-bell:hover,
+.dashboard-layout .notification-bell[aria-expanded="true"] {
+  background: #f4f1ff;
+  border-color: #cfc7ff;
+  box-shadow: 0 3px 10px rgba(83, 63, 180, .12);
+}
+.dashboard-layout .notification-bell:focus-visible,
+.dashboard-layout .notification-item:focus-visible,
+.dashboard-layout .notification-dropdown-header button:focus-visible {
+  outline: 3px solid rgba(101, 72, 223, .35);
+  outline-offset: 2px;
+}
+.dashboard-layout .notification-dropdown {
+  top: calc(100% + 4px);
+  right: 0;
+  width: min(390px, calc(100vw - 24px));
+  max-height: min(520px, calc(100vh - 92px));
+  border-color: #e6e8f0;
+  box-shadow: 0 18px 48px rgba(27, 26, 54, .18);
+}
+.dashboard-layout .notification-dropdown-header {
+  padding: 14px 16px;
+  gap: 14px;
+}
+.dashboard-layout .notification-dropdown-header h3 { color: #24233a; }
+.dashboard-layout .notification-dropdown-header button {
+  padding: 7px 9px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.dashboard-layout .notification-dropdown-header button:hover:not(:disabled) {
+  background: #eeeaff;
+  text-decoration: none;
+}
+.dashboard-layout .notification-dropdown-header button:disabled {
+  color: #9b9bad;
+  cursor: default;
+}
+.dashboard-layout .notification-item {
+  position: relative;
+  padding: 15px 16px;
+  align-items: flex-start;
+}
+.dashboard-layout .notification-item.unread {
+  background: #f6f4ff;
+}
+.dashboard-layout .notification-item.unread::after {
+  content: "";
+  position: absolute;
+  top: 19px;
+  right: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6548df;
+}
+.dashboard-layout .notification-content { min-width: 0; padding-right: 8px; }
+.dashboard-layout .notification-content h4 { padding-right: 12px; line-height: 1.35; }
+.dashboard-layout .notification-content p { overflow-wrap: anywhere; }
+.dashboard-layout .notification-time { display: inline-block; margin-top: 2px; }
+.dashboard-layout .notification-empty { padding: 40px 18px; }
+.dashboard-layout .notification-empty i { color: #8172d5; opacity: .8; }
+
+/* Keep chat messages sized to their content instead of stretching in the flex feed. */
+.dashboard-layout .chat-container .chat-messages > .chat-bubble {
+  box-sizing: border-box;
+  width: fit-content;
+  height: auto !important;
+  min-height: 0 !important;
+  flex: 0 0 auto;
+  align-self: flex-end;
+  max-width: min(75%, 28rem);
+}
+.dashboard-layout .chat-container .chat-messages > .chat-bubble.theirs { align-self: flex-start; }
+
+/* Chat has a fixed composer at the bottom, so park the global launchers above it. */
+body.chat-route-active #lumina-ai-fab-btn,
+body.chat-route-active #lumina-voice-assistant {
+  bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 600px) {
+  body.chat-route-active #lumina-ai-fab-btn,
+  body.chat-route-active #lumina-voice-assistant {
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (max-width: 380px) {
+  body.chat-route-active #lumina-ai-fab-btn,
+  body.chat-route-active #lumina-voice-assistant {
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-layout .notification-dropdown {
+    position: fixed;
+    top: 66px;
+    right: 12px;
+    width: min(390px, calc(100vw - 24px));
+    max-height: calc(100vh - 82px);
+  }
+}
+
 .dashboard-layout .page-content {
   min-width: 0;
   padding: 24px clamp(16px, 2.5vw, 36px);

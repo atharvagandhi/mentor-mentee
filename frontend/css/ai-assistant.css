@@ -8,6 +8,10 @@
   /* Keep the launcher clear of chat composers and fixed navigation controls. */
   bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   right: 24px;
+  box-sizing: border-box;
+  width: 156px;
+  min-height: 48px;
+  justify-content: center;
   z-index: 999;
   display: flex;
   align-items: center;
@@ -635,6 +639,7 @@
   .lumina-ai-fab {
     bottom: calc(84px + env(safe-area-inset-bottom, 0px));
     right: 12px;
+    width: auto;
     padding: 10px 14px;
     font-size: 0.8rem;
   }

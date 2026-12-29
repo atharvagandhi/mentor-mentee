@@ -11,6 +11,7 @@ let currentChatSessionId = 0;
 let isChatMounted = false;
 
 export function teardown() {
+  document.body.classList.remove('chat-route-active');
   isChatMounted = false;
   currentChatSessionId++;
   if (currentChatUnsubscribe) {
@@ -34,6 +35,7 @@ function formatMessageContent(rawText) {
 
 export async function render(container) {
   const user = getUserProfile();
+  document.body.classList.add('chat-route-active');
 
   container.innerHTML = `
     <div class="dashboard-layout fade-in">
