@@ -4694,11 +4694,12 @@ ${actionSummary}
     }
 
     if (stepDrive) {
-      if (driveFileId && uploadedDriveRecording?.storage === 'google_drive') {
+      const recordingStorageProvider = uploadedDriveRecording?.storage || meeting.recordingStorage;
+      if (driveFileId && recordingStorageProvider === 'google_drive') {
         stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Google Drive.</span>';
-      } else if (driveFileId && uploadedDriveRecording?.storage === 'supabase_storage') {
+      } else if (driveFileId && recordingStorageProvider === 'supabase_storage') {
         stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Supabase Storage.</span>';
-      } else if (driveFileId && uploadedDriveRecording?.storage === 'local_storage') {
+      } else if (driveFileId && recordingStorageProvider === 'local_storage') {
         stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Recording saved on this server, but cloud storage is not active.</span>';
       } else if (recordingUploadError) {
         stepDrive.innerHTML = `<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Cloud recording upload failed. The recording was downloaded to this device; report extraction will continue. ${escapeHtml(recordingUploadError.slice(0, 220))}</span>`;
