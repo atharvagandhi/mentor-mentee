@@ -232,38 +232,50 @@ function openProgressionDecision(student, config, action, onSaved) {
   });
 }
 
-function template() {
-  const csv = 'enrollmentNumber,semester,sgpa,cgpa,backlogs,examName,academicYear,subject,marks,grade\nSTU001,Semester 1,8.2,8.2,0,End Semester,2026-27,Mathematics,82,A\n';
+function template(config, courseName, semester) {
+  const course = (config.courses || []).find(item => item.name === courseName);
+  const subjects = course?.semesterSubjects?.[String(semester)] || [];
+  const quote = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const headers = ['enrollmentNumber', 'semester', 'examName', 'academicYear', ...(subjects.length ? subjects : ['subject', 'marks', 'grade']), 'sgpa', 'cgpa', 'backlogs'];
+  const sample = ['STU001', `Semester ${semester || 1}`, 'End Semester', config.activeAcademicYear || '2026-27', ...(subjects.length ? subjects.map((_, index) => index === 0 ? '82' : '') : ['Mathematics', '82', 'A']), '8.2', '8.2', '0'];
+  const csv = `${headers.map(quote).join(',')}\n${sample.map(quote).join(',')}\n`;
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  link.download = 'semester-results-template.csv';
+  link.download = `${String(courseName || 'semester').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-semester-${semester || 1}-results-template.csv`;
   link.click();
   URL.revokeObjectURL(link.href);
 }
 
 export async function render(container) {
   const user = getUserProfile();
-  if (String(user?.role || '').toUpperCase() !== 'ADMIN') {
-    window.location.hash = '/admin/dashboard';
+  const role = String(user?.role || '').toUpperCase();
+  const isAdmin = role === 'ADMIN';
+  const isExamSection = role === 'SECTION_HEAD' && String(user?.department || '').toLowerCase().includes('exam');
+  if (!isAdmin && !isExamSection) {
+    window.location.hash = role === 'SECTION_HEAD' ? '/section/dashboard' : '/admin/dashboard';
     return;
   }
-  const [allStudents, config, results] = await Promise.all([
+  const managementPath = isAdmin ? '/admin/marks' : '/section/exams';
+  const [allStudents, config, results, pendingDrafts] = await Promise.all([
     StudentService.getAllFresh().catch(() => []),
     AcademicConfigService.get().catch(() => ({ activeAcademicYear: '', courses: [] })),
-    ResultService.getAll().catch(error => { console.warn('Published results could not be loaded for analysis:', error); return []; })
+    ResultService.getAll().catch(error => { console.warn('Published results could not be loaded for analysis:', error); return []; }),
+    api.get('/admissions/results/drafts').catch(error => { console.warn('Mentor result drafts could not be loaded:', error); return []; })
   ]);
   const analysis = summarizeResults(results, allStudents);
   const examBreakdown = summarizeExamBreakdown(results, allStudents);
   const activeStudents = allStudents.filter(student => !['PENDING', 'REJECTED', 'DISABLED', 'SUSPENDED'].includes(String(student.status || '').toUpperCase()) && student.isApproved !== false);
+  const studentOptions = activeStudents.map(student => `<option value="${escapeHtml(student.id)}">${escapeHtml(student.name || 'Student')} · ${escapeHtml(student.enrollmentNumber || student.id)}</option>`).join('');
+  const courseOptions = (config.courses || []).map(course => `<option value="${escapeHtml(course.name)}">${escapeHtml(course.name)}</option>`).join('');
   const progressionCandidates = activeStudents.filter(student => Number(student.backlogs) > 0 || isYearDown(student));
   let rowsToImport = [];
   container.innerHTML = `
     <div class="dashboard-layout fade-in">
-      ${createSidebar(user.role, '/admin/marks', user.department)}
+      ${createSidebar(user.role, managementPath, user.department)}
       <div class="main-content">
-        ${createHeader('Manage Marks', user)}
+        ${createHeader(isAdmin ? 'Manage Marks' : 'Exam Section · Marks', user)}
         <div class="page-content"><div class="dashboard-container">
-          <div style="margin-bottom:16px;"><h2 style="margin:0 0 4px;">Enter marks</h2><p style="margin:0;color:var(--text-muted);">Upload a results file, review the preview, then publish the ready records.</p></div>
+          <div style="margin-bottom:16px;"><h2 style="margin:0 0 4px;">Enter and publish marks</h2><p style="margin:0;color:var(--text-muted);">Publish verified marks by CSV or one student at a time. Mentor submissions appear below for review.</p></div>
           <div class="card" style="padding:20px;margin-bottom:18px;">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px;"><div><h3 style="margin:0;">Exam marks by college, department and class</h3><p style="margin:5px 0 0;color:var(--text-secondary);font-size:.82rem;">Every published exam is grouped by academic year, semester, course and class. Averages are calculated from each student’s recorded subject marks.</p></div><div style="display:flex;gap:8px;align-items:center;"><span id="exam-breakdown-summary" class="badge badge-info"></span><button id="exam-breakdown-export" class="btn btn-secondary btn-sm" disabled>Export CSV</button></div></div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-bottom:13px;">
@@ -306,10 +318,44 @@ export async function render(container) {
           </div>
             </div>
           </details>
+          ${isAdmin ? `<div class="card" style="padding:22px;margin-bottom:18px;">
+            <h3 style="margin:0 0 4px;">Exam register setup</h3>
+            <p style="margin:0 0 14px;color:var(--text-secondary);font-size:.82rem;">Define the subject columns for each course and six-month semester. These subjects populate individual mark entry and the semester CSV template.</p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;">
+              <div class="form-group" style="margin:0;"><label class="form-label" for="register-course">Course</label><select class="form-select" id="register-course"><option value="">Select course…</option>${courseOptions}</select></div>
+              <div class="form-group" style="margin:0;"><label class="form-label" for="register-semester">Semester (6 months)</label><select class="form-select" id="register-semester" disabled><option value="">Select course first…</option></select></div>
+              <div class="form-group" style="margin:0;grid-column:1/-1;"><label class="form-label" for="register-subjects">Exam register subjects / columns</label><textarea class="form-input" id="register-subjects" rows="5" placeholder="One subject per line\nMathematics\nPhysics\nChemistry" disabled></textarea><small style="color:var(--text-muted);">Enter one subject per line. Saving replaces the subject list for this course and semester.</small></div>
+              <div style="grid-column:1/-1;display:flex;justify-content:flex-end;"><button class="btn btn-primary" id="save-exam-register" type="button" disabled>Save semester columns</button></div>
+            </div>
+          </div>` : ''}
+          <div class="card" style="padding:22px;margin-bottom:18px;">
+            <h3 style="margin:0 0 4px;">Review mentor submissions</h3>
+            <p style="margin:0 0 12px;color:var(--text-secondary);font-size:.82rem;">Mentor-entered marks stay unpublished until an authorized reviewer publishes them.</p>
+            <div id="marks-draft-queue">${pendingDrafts.length ? `<div style="overflow:auto;"><table class="data-table"><thead><tr><th>Student</th><th>Enrollment</th><th>Exam</th><th>Year / Semester</th><th>Subjects</th><th>Submitted by</th><th>Action</th></tr></thead><tbody>${pendingDrafts.map(draft => { const student = allStudents.find(item => item.id === draft.studentId); return `<tr><td>${escapeHtml(student?.name || 'Student')}</td><td>${escapeHtml(student?.enrollmentNumber || '')}</td><td>${escapeHtml(draft.examName || '')}</td><td>${escapeHtml(draft.academicYear || '')} · ${escapeHtml(draft.semester || '')}</td><td>${(draft.subjects || []).map(subject => `${escapeHtml(subject.name || 'Subject')}: ${subject.marks ?? '—'}`).join('<br>') || `SGPA ${escapeHtml(draft.sgpa ?? '—')}`}</td><td>${escapeHtml(draft.submittedByName || 'Mentor')}</td><td><button class="btn btn-primary btn-sm publish-draft" data-id="${escapeHtml(draft.id)}">Review &amp; Publish</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p style="margin:0;color:var(--text-muted);font-size:.84rem;">No mentor submissions are waiting for review.</p>'}</div>
+          </div>
+          <div class="card" style="padding:22px;margin-bottom:18px;">
+            <h3 style="margin:0 0 4px;">Add one result</h3>
+            <p style="margin:0 0 14px;color:var(--text-secondary);font-size:.82rem;">Use this form to publish a single student result without preparing a CSV file.</p>
+            <form id="single-result-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end;">
+              <div class="form-group" style="margin:0;grid-column:span 2;"><label class="form-label" for="single-student">Student</label><select class="form-select" id="single-student" required><option value="">Select student…</option>${studentOptions}</select></div>
+              <div class="form-group" style="margin:0;"><label class="form-label" for="single-semester">Semester (6 months)</label><select class="form-select" id="single-semester" required disabled><option value="">Select student first…</option></select></div>
+              <div class="form-group" style="margin:0;"><label class="form-label" for="single-exam">Exam / result</label><input class="form-input" id="single-exam" placeholder="End Semester" required></div>
+              <div class="form-group" style="margin:0;"><label class="form-label" for="single-year">Academic year</label><input class="form-input" id="single-year" value="${escapeHtml(config.activeAcademicYear || '')}" placeholder="2026-27" required></div>
+              <div style="grid-column:1/-1;"><label class="form-label">Subject marks</label><div id="single-subject-rows" style="display:grid;gap:8px;"><div class="manual-subject-row" style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;"><input class="form-input manual-subject-name" aria-label="Subject name" placeholder="Mathematics"><input class="form-input manual-subject-marks" type="number" min="0" max="100" step="0.01" aria-label="Marks" placeholder="Marks"><input class="form-input manual-subject-grade" aria-label="Grade" placeholder="Grade"><button class="btn btn-secondary remove-manual-subject" type="button" aria-label="Remove subject" disabled>×</button></div></div><button class="btn btn-secondary btn-sm" id="add-single-subject" type="button" style="margin-top:8px;">Add another subject</button></div>
+              <div class="form-group" style="margin:0;"><label class="form-label" for="single-sgpa">SGPA (optional)</label><input class="form-input" id="single-sgpa" type="number" min="0" max="10" step="0.01"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label" for="single-cgpa">CGPA (optional)</label><input class="form-input" id="single-cgpa" type="number" min="0" max="10" step="0.01"></div>
+              <div class="form-group" style="margin:0;"><label class="form-label" for="single-backlogs">Backlogs (optional)</label><input class="form-input" id="single-backlogs" type="number" min="0" step="1"></div>
+              <div style="grid-column:1/-1;display:flex;justify-content:flex-end;"><button class="btn btn-primary" type="submit">Publish this result</button></div>
+            </form>
+          </div>
           <div class="card" style="padding:22px;">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px;">
-              <div><h3 style="margin:0;">Upload results file</h3><p style="margin:5px 0 0;color:var(--text-secondary);font-size:.84rem;">Include enrollment number, semester, and marks or result metrics.</p></div>
-              <button class="btn btn-secondary btn-sm" id="download-result-template">Download template</button>
+              <div><h3 style="margin:0;">Upload results file</h3><p style="margin:5px 0 0;color:var(--text-secondary);font-size:.84rem;">Use the Admin-configured subject columns for the selected course and six-month semester.</p></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <select class="form-select" id="template-course" style="max-width:260px;"><option value="">Choose course for template…</option>${courseOptions}</select>
+              <select class="form-select" id="template-semester" style="max-width:180px;" disabled><option value="">Choose semester…</option></select>
+              <button class="btn btn-secondary btn-sm" id="download-result-template" disabled>Download semester template</button>
             </div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;max-width:700px;margin-bottom:14px;">
               <div class="form-group" style="margin:0;"><label class="form-label">Exam / result label <span style="color:var(--danger);">*</span></label><input class="form-input" id="exam-name" placeholder="Mid-Semester, End-Semester, Backlog, etc."></div>
@@ -325,6 +371,85 @@ export async function render(container) {
   ['exam-scope-school', 'exam-scope-department', 'exam-scope-class', 'exam-scope-exam', 'exam-scope-year', 'exam-scope-semester'].forEach(id => {
     container.querySelector(`#${id}`)?.addEventListener('change', () => renderExamBreakdown(examBreakdown, container));
   });
+  const registerCourse = container.querySelector('#register-course');
+  const registerSemester = container.querySelector('#register-semester');
+  const registerSubjects = container.querySelector('#register-subjects');
+  const saveRegister = container.querySelector('#save-exam-register');
+  const selectedRegisterCourse = () => (config.courses || []).find(course => course.name === registerCourse?.value);
+  const renderRegisterSubjectEditor = () => {
+    const course = selectedRegisterCourse();
+    const semesterCount = Number(course?.durationYears || 0) * 2;
+    if (!course || !semesterCount) {
+      registerSemester.innerHTML = '<option value="">Select course first…</option>';
+      registerSemester.disabled = true;
+      registerSubjects.value = '';
+      registerSubjects.disabled = true;
+      saveRegister.disabled = true;
+      return;
+    }
+    registerSemester.innerHTML = Array.from({ length: semesterCount }, (_, index) => `<option value="${index + 1}">Semester ${index + 1} · 6 months</option>`).join('');
+    registerSemester.disabled = false;
+    registerSubjects.disabled = false;
+    registerSubjects.value = (course.semesterSubjects?.[registerSemester.value || '1'] || []).join('\n');
+    saveRegister.disabled = false;
+  };
+  registerCourse?.addEventListener('change', renderRegisterSubjectEditor);
+  registerSemester?.addEventListener('change', renderRegisterSubjectEditor);
+  saveRegister?.addEventListener('click', async () => {
+    const course = selectedRegisterCourse();
+    if (!course || !registerSemester.value) return showToast('Select a course and semester.', 'warning');
+    const subjects = [...new Set(registerSubjects.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean))];
+    if (subjects.length > 100) return showToast('Enter no more than 100 subjects per semester.', 'warning');
+    course.semesterSubjects = { ...(course.semesterSubjects || {}), [registerSemester.value]: subjects };
+    saveRegister.disabled = true;
+    try {
+      await AcademicConfigService.save(config);
+      showToast(`Semester ${registerSemester.value} exam register saved.`, 'success');
+      await render(container);
+    } catch (error) {
+      showToast(error.message || 'Could not save exam register.', 'error');
+      saveRegister.disabled = false;
+    }
+  });
+
+  const templateCourse = container.querySelector('#template-course');
+  const templateSemester = container.querySelector('#template-semester');
+  const downloadTemplateButton = container.querySelector('#download-result-template');
+  templateCourse?.addEventListener('change', () => {
+    const course = (config.courses || []).find(item => item.name === templateCourse.value);
+    const count = Number(course?.durationYears || 0) * 2;
+    templateSemester.innerHTML = count ? Array.from({ length: count }, (_, index) => `<option value="${index + 1}">Semester ${index + 1} · 6 months</option>`).join('') : '<option value="">No semester configured</option>';
+    templateSemester.disabled = !count;
+    downloadTemplateButton.disabled = !count;
+  });
+  downloadTemplateButton?.addEventListener('click', () => template(config, templateCourse.value, templateSemester.value));
+
+  const singleStudentSelect = container.querySelector('#single-student');
+  const singleSemesterSelect = container.querySelector('#single-semester');
+  const singleSubjectRows = container.querySelector('#single-subject-rows');
+  const addSingleSubjectButton = container.querySelector('#add-single-subject');
+  const renderSingleSubjectRows = () => {
+    const student = activeStudents.find(item => item.id === singleStudentSelect.value);
+    const semester = singleSemesterSelect.value;
+    const course = (config.courses || []).find(item => String(item.name || '').trim().toLowerCase() === String(student?.course || student?.program || '').trim().toLowerCase());
+    const registered = course?.semesterSubjects?.[String(semester)] || [];
+    if (registered.length) {
+      singleSubjectRows.innerHTML = registered.map(subject => `<div class="manual-subject-row" style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;"><input class="form-input manual-subject-name" value="${escapeHtml(subject)}" aria-label="Registered subject" readonly><input class="form-input manual-subject-marks" type="number" min="0" max="100" step="0.01" aria-label="${escapeHtml(subject)} marks" placeholder="Marks"><input class="form-input manual-subject-grade" aria-label="${escapeHtml(subject)} grade" placeholder="Grade"></div>`).join('');
+      addSingleSubjectButton.hidden = true;
+    } else {
+      singleSubjectRows.innerHTML = '<div class="manual-subject-row" style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;"><input class="form-input manual-subject-name" aria-label="Subject name" placeholder="Subject"><input class="form-input manual-subject-marks" type="number" min="0" max="100" step="0.01" aria-label="Marks" placeholder="Marks"><input class="form-input manual-subject-grade" aria-label="Grade" placeholder="Grade"><button class="btn btn-secondary remove-manual-subject" type="button" aria-label="Remove subject" disabled>×</button></div>';
+      addSingleSubjectButton.hidden = false;
+    }
+  };
+  singleStudentSelect?.addEventListener('change', () => {
+    const student = activeStudents.find(item => item.id === singleStudentSelect.value);
+    const count = semesterCountForCourse(student, config.courses || []);
+    singleSemesterSelect.innerHTML = count ? Array.from({ length: count }, (_, index) => `<option value="${index + 1}">Semester ${index + 1} · 6 months</option>`).join('') : '<option value="">No semesters configured</option>';
+    singleSemesterSelect.disabled = !count;
+    renderSingleSubjectRows();
+  });
+  singleSemesterSelect?.addEventListener('change', renderSingleSubjectRows);
+
   container.querySelector('#exam-breakdown-export')?.addEventListener('click', () => {
     const csvCell = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const visibleRows = examBreakdown.filter(row => {
@@ -477,6 +602,8 @@ export async function render(container) {
       const matrix = await parseImportFile(fileInput.files[0]);
       if (!matrix || matrix.length < 2) throw new Error('The file has no result rows.');
       const headers = matrix[0].map(keyOf);
+      const subjectColumns = matrix[0].map((header, index) => ({ name: String(header || '').trim(), key: keyOf(header), index }))
+        .filter(column => column.name && !Object.hasOwn(aliases, column.key));
       const students = new Map(allStudents.map(student => [String(student.enrollmentNumberNormalized || student.enrollmentNumber || '').trim().toLowerCase(), student]));
       const groups = new Map();
       matrix.slice(1).forEach(cells => {
@@ -487,6 +614,10 @@ export async function render(container) {
         if (!groups.has(groupKey)) groups.set(groupKey, { ...row, subjects: [] });
         const group = groups.get(groupKey);
         if (row.subject || row.marks || row.grade) group.subjects.push({ name: row.subject || '', marks: row.marks === '' ? null : Number(row.marks), grade: row.grade || '' });
+        subjectColumns.forEach(column => {
+          const value = String(cells[column.index] ?? '').trim();
+          if (value !== '') group.subjects.push({ name: column.name, marks: Number(value), grade: '' });
+        });
         if (row.sgpa !== '') group.sgpa = row.sgpa;
         if (row.cgpa !== '') group.cgpa = row.cgpa;
         if (row.backlogs !== '') group.backlogs = row.backlogs;
@@ -496,11 +627,14 @@ export async function render(container) {
         let error = '';
         const semesterIndex = semesterNumber(row.semester);
         const semesterLimit = student ? semesterCountForCourse(student, config.courses || []) : 0;
+        const course = student && (config.courses || []).find(item => String(item.name || '').trim().toLowerCase() === String(student.course || student.program || '').trim().toLowerCase());
+        const registeredSubjects = course?.semesterSubjects?.[String(semesterIndex)] || [];
         if (!student) error = 'Enrollment not found';
         else if (!semesterIndex) error = 'Semester must be a number or Roman numeral';
         else if (!semesterLimit) error = 'Course duration is not configured';
         else if (semesterIndex > semesterLimit) error = `Semester ${semesterIndex} exceeds this course limit of ${semesterLimit}`;
-        else if (![row.sgpa, row.cgpa, row.backlogs].some(value => value !== '' && value !== undefined) && !row.subjects.length) error = 'No result data';
+        else if (registeredSubjects.length && row.subjects.some(subject => !registeredSubjects.some(name => name.trim().toLowerCase() === String(subject.name || '').trim().toLowerCase()))) error = 'Subject columns do not match the Admin exam register';
+        else if (![row.sgpa, row.cgpa, row.backlogs].some(value => value !== '' && value !== undefined) && !row.subjects.some(subject => subject.marks !== null && subject.marks !== undefined || subject.grade)) error = 'No result data';
         else if (row.sgpa && (!Number.isFinite(Number(row.sgpa)) || Number(row.sgpa) < 0 || Number(row.sgpa) > 10)) error = 'SGPA must be from 0 to 10';
         else if (row.cgpa && (!Number.isFinite(Number(row.cgpa)) || Number(row.cgpa) < 0 || Number(row.cgpa) > 10)) error = 'CGPA must be from 0 to 10';
         else if (row.backlogs !== '' && row.backlogs !== undefined && (!Number.isInteger(Number(row.backlogs)) || Number(row.backlogs) < 0)) error = 'Backlogs must be a non-negative whole number';
@@ -546,5 +680,81 @@ export async function render(container) {
     publish.disabled = false;
     showToast(`${saved} result record(s) published${failed ? `, ${failed} failed` : ''}.`, saved ? 'success' : 'error');
     if (saved) await render(container);
+  });
+
+  container.querySelectorAll('.publish-draft').forEach(button => button.addEventListener('click', async () => {
+    const draft = pendingDrafts.find(item => item.id === button.dataset.id);
+    if (!draft) return;
+    const student = allStudents.find(item => item.id === draft.studentId);
+    const subjects = (draft.subjects || []).map(subject => `<li>${escapeHtml(subject.name || 'Subject')}: ${escapeHtml(subject.marks ?? '—')} ${escapeHtml(subject.grade || '')}</li>`).join('');
+    showModal({
+      title: 'Review mentor result',
+      size: 'md',
+      confirmText: 'Publish official marks',
+      content: `<p style="margin:0 0 8px;"><strong>${escapeHtml(student?.name || 'Student')}</strong> · ${escapeHtml(student?.enrollmentNumber || '')}</p><p style="margin:0 0 10px;color:var(--text-secondary);">${escapeHtml(draft.examName || '')} · ${escapeHtml(draft.academicYear || '')} · ${escapeHtml(draft.semester || '')}</p>${subjects ? `<ul style="margin:0 0 10px;padding-left:20px;">${subjects}</ul>` : ''}<p style="margin:0;color:var(--text-secondary);font-size:.82rem;">Submitted by ${escapeHtml(draft.submittedByName || 'Mentor')}. Publishing makes this result visible in the student’s official academic record.</p>`,
+      onConfirm: async close => {
+        const confirm = document.getElementById('custom-modal-confirm');
+        if (confirm) confirm.disabled = true;
+        try {
+          await api.post(`/admissions/results/drafts/${encodeURIComponent(draft.id)}/publish`, {});
+          showToast('Mentor result published.', 'success');
+          close();
+          await render(container);
+        } catch (error) {
+          showToast(error.message || 'Could not publish mentor result.', 'error');
+        } finally {
+          if (document.getElementById('custom-modal-confirm')) document.getElementById('custom-modal-confirm').disabled = false;
+        }
+      }
+    });
+  }));
+
+  container.querySelector('#single-result-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const student = activeStudents.find(item => item.id === container.querySelector('#single-student').value);
+    const subjects = [...form.querySelectorAll('.manual-subject-row')].map(row => {
+      const name = row.querySelector('.manual-subject-name').value.trim();
+      const marksText = row.querySelector('.manual-subject-marks').value;
+      const grade = row.querySelector('.manual-subject-grade').value.trim();
+      return { name, marks: marksText === '' ? null : Number(marksText), grade };
+    }).filter(subject => subject.name || subject.marks !== null || subject.grade);
+    const sgpa = container.querySelector('#single-sgpa').value;
+    const cgpa = container.querySelector('#single-cgpa').value;
+    const backlogs = container.querySelector('#single-backlogs').value;
+    if (!student) return showToast('Select a student.', 'warning');
+    if (!subjects.some(subject => subject.marks !== null || subject.grade) && sgpa === '' && cgpa === '' && backlogs === '') return showToast('Enter subject marks or a result metric.', 'warning');
+    button.disabled = true;
+    button.textContent = 'Publishing…';
+    try {
+      await ResultService.save({
+        student,
+        semester: container.querySelector('#single-semester').value.trim(),
+        examName: container.querySelector('#single-exam').value.trim(),
+        academicYear: container.querySelector('#single-year').value.trim(),
+        sgpa, cgpa, backlogs, subjects,
+        uploadedBy: user.id || user.uid
+      });
+      showToast('Result published successfully.', 'success');
+      await render(container);
+    } catch (error) {
+      showToast(error.message || 'Could not publish result.', 'error');
+      button.disabled = false;
+      button.textContent = 'Publish this result';
+    }
+  });
+
+  container.querySelector('#add-single-subject')?.addEventListener('click', () => {
+    const rows = container.querySelector('#single-subject-rows');
+    rows.insertAdjacentHTML('beforeend', '<div class="manual-subject-row" style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;"><input class="form-input manual-subject-name" aria-label="Subject name" placeholder="Subject"><input class="form-input manual-subject-marks" type="number" min="0" max="100" step="0.01" aria-label="Marks" placeholder="Marks"><input class="form-input manual-subject-grade" aria-label="Grade" placeholder="Grade"><button class="btn btn-secondary remove-manual-subject" type="button" aria-label="Remove subject">×</button></div>');
+    rows.querySelectorAll('.remove-manual-subject').forEach(button => { button.disabled = rows.children.length === 1; });
+  });
+  container.querySelector('#single-subject-rows')?.addEventListener('click', event => {
+    const button = event.target.closest('.remove-manual-subject');
+    if (!button || button.disabled) return;
+    button.closest('.manual-subject-row').remove();
+    const rows = container.querySelector('#single-subject-rows');
+    rows.querySelector('.remove-manual-subject').disabled = rows.children.length === 1;
   });
 }
