@@ -59,8 +59,6 @@ def create_user(data: dict, user=Depends(get_admin_user)):
     password = str(data.get("password", ""))
     if not email or len(password) < 6:
         raise BadRequestException("A valid email and password of at least 6 characters are required")
-    if role == "SECTION_HEAD" and "exam" in str(data.get("department") or "").strip().casefold():
-        raise BadRequestException("Exam department roles are removed. Admin manages marks and attendance.")
     placement = resolve_academic_placement(data) if role in {"STUDENT", "FACULTY", "MENTOR", "HOD"} else {}
     faculty_repo = FacultyRepository()
     if role == "STUDENT" and data.get("mentorId"):
@@ -168,9 +166,6 @@ def update_user(user_id: str, data: dict, user=Depends(get_admin_user)):
             if assigned_students:
                 raise BadRequestException("Reassign this teacher's students before changing them to a non-mentor role")
     next_role = str(updates.get("role", (existing_student or existing_faculty).get("role", ""))).upper()
-    next_department = str(updates.get("department", (existing_student or existing_faculty).get("department", ""))).strip().casefold()
-    if next_role == "SECTION_HEAD" and "exam" in next_department:
-        raise BadRequestException("Exam department roles are removed. Admin manages marks and attendance.")
     if ("department" in updates or "departmentId" in updates or "schoolId" in updates or "classId" in updates) and str(existing_student.get("role") if existing_student else existing_faculty.get("role", "")).upper() in {
         "STUDENT", "FACULTY", "MENTOR", "HOD"
     }:

@@ -400,33 +400,152 @@ def _optional_number(data: dict, field: str, *, maximum: float = None):
     return number
 
 
+def _is_exam_section(user: dict) -> bool:
+    return user.get("role") == UserRole.SECTION_HEAD.value and "exam" in str(user.get("department") or "").casefold()
+
+
+def _require_marks_publisher(user: dict) -> None:
+    if user.get("role") != UserRole.ADMIN.value and not _is_exam_section(user):
+        raise ForbiddenException("Only Admin and Exam Section can publish marks")
+
+
+def _is_assigned_mentor(student: dict, mentor_id: str) -> bool:
+    mentor_ids = [student.get("mentorId"), student.get("secondaryMentorId")]
+    if isinstance(student.get("mentorIds"), list):
+        mentor_ids.extend(student["mentorIds"])
+    return bool(mentor_id) and mentor_id in mentor_ids
+
+
+@router.post("/results/drafts")
+def submit_result_draft(data: dict, user=Depends(get_current_user)):
+    """Save a mentor's result entry for review without publishing it to the student record."""
+    if user.get("role") not in {UserRole.FACULTY.value, UserRole.MENTOR.value}:
+        raise ForbiddenException("Only mentors can submit result drafts")
+    if not db:
+        raise BadRequestException("Academic records are not configured")
+    student_id = str(data.get("studentId") or "").strip()
+    if not student_id:
+        raise BadRequestException("A student is required")
+    student_ref = db.collection("students").document(student_id)
+    student_snapshot = student_ref.get()
+    if not student_snapshot.exists:
+        raise BadRequestException("The selected student record was not found")
+    student = student_snapshot.to_dict() or {}
+    if not _is_assigned_mentor(student, user.get("uid")):
+        raise ForbiddenException("You can only submit marks for a student assigned to you")
+
+    semester = _semester_number(data.get("semester"))
+    exam_name = str(data.get("examName") or "").strip()[:100]
+    academic_year = str(data.get("academicYear") or "").strip()[:20]
+    if semester < 1 or not exam_name or not academic_year:
+        raise BadRequestException("Semester, exam label, and academic year are required")
+    subjects = data.get("subjects") or []
+    if not isinstance(subjects, list) or len(subjects) > 250:
+        raise BadRequestException("Subjects must be a list of at most 250 entries")
+    clean_subjects = []
+    for subject in subjects:
+        if not isinstance(subject, dict):
+            raise BadRequestException("Each subject must be a valid record")
+        marks = _optional_number({"marks": subject.get("marks")}, "marks", maximum=100)
+        name = str(subject.get("name") or "").strip()[:160]
+        grade = str(subject.get("grade") or "").strip()[:16]
+        if (marks is not None or grade) and not name:
+            raise BadRequestException("Every subject with marks or a grade needs a subject name")
+        clean_subjects.append({"name": name, "marks": marks, "grade": grade})
+    sgpa = _optional_number(data, "sgpa", maximum=10)
+    cgpa = _optional_number(data, "cgpa", maximum=10)
+    backlogs = _optional_number(data, "backlogs")
+    if backlogs is not None and not backlogs.is_integer():
+        raise BadRequestException("Backlogs must be a whole number")
+    has_subject_data = any(subject["marks"] is not None or subject["grade"].strip() for subject in clean_subjects)
+    if sgpa is None and cgpa is None and backlogs is None and not has_subject_data:
+        raise BadRequestException("Provide subject marks or at least one result metric")
+    academic_config = db.collection("settings").document("academics").get().to_dict() or {}
+    course_name = str(student.get("course") or student.get("program") or "").strip()
+    configured_course = next((item for item in academic_config.get("courses", []) if isinstance(item, dict) and str(item.get("name") or "").strip().casefold() == course_name.casefold()), {})
+    registered_subjects = configured_course.get("semesterSubjects", {}).get(str(semester), []) if isinstance(configured_course.get("semesterSubjects", {}), dict) else []
+    if registered_subjects and any(subject["name"].strip().casefold() not in {str(name).strip().casefold() for name in registered_subjects} for subject in clean_subjects):
+        raise BadRequestException("Subject columns must match the Admin exam register for this course and semester")
+
+    clean = {
+        "studentId": student_id,
+        "semester": str(data.get("semester") or f"Semester {semester}")[:30],
+        "semesterNumber": semester,
+        "examName": exam_name,
+        "academicYear": academic_year,
+        "sgpa": sgpa,
+        "cgpa": cgpa,
+        "backlogs": int(backlogs) if backlogs is not None else None,
+        "subjects": clean_subjects,
+        "status": "PENDING",
+        "submittedBy": user.get("uid"),
+        "submittedByName": user.get("name") or "",
+        "updatedAt": get_timestamp(),
+    }
+    stable_key = "|".join((student_id, str(semester), academic_year.casefold(), exam_name.casefold()))
+    draft_id = hashlib.sha256(stable_key.encode("utf-8")).hexdigest()
+    db.collection("academic_result_drafts").document(draft_id).set(clean, merge=True)
+    return {"id": draft_id, **clean}
+
+
+@router.get("/results/drafts")
+def list_result_drafts(user=Depends(get_current_user)):
+    _require_marks_publisher(user)
+    if not db:
+        raise BadRequestException("Academic records are not configured")
+    docs = db.collection("academic_result_drafts").where(filter=FieldFilter("status", "==", "PENDING")).stream()
+    return [{"id": item.id, **(item.to_dict() or {})} for item in docs]
+
+
+@router.post("/results/drafts/{draft_id}/publish")
+def publish_result_draft(draft_id: str, user=Depends(get_current_user)):
+    _require_marks_publisher(user)
+    if not db:
+        raise BadRequestException("Academic records are not configured")
+    draft_ref = db.collection("academic_result_drafts").document(draft_id)
+    draft_snapshot = draft_ref.get()
+    if not draft_snapshot.exists:
+        raise NotFoundException("Result draft was not found")
+    draft = draft_snapshot.to_dict() or {}
+    if draft.get("status") != "PENDING":
+        raise BadRequestException("This result draft has already been reviewed")
+    result = publish_semester_result(draft, user)
+    draft_ref.update({"status": "PUBLISHED", "publishedBy": user.get("uid"), "publishedByName": user.get("name") or "", "publishedAt": get_timestamp()})
+    return result
+
+
 @router.post("/results")
-def publish_semester_result(data: dict, user=Depends(require_role(UserRole.ADMIN))):
+def publish_semester_result(data: dict, user=Depends(get_current_user)):
     """Validate a semester against the student's configured course and publish it atomically."""
     if not db:
         raise BadRequestException("Academic records are not configured")
 
     student_id = str(data.get("studentId") or "").strip()
+    if not student_id:
+        raise BadRequestException("A student is required")
     student_ref = db.collection("students").document(student_id)
     student_snapshot = student_ref.get()
-    if not student_id or not student_snapshot.exists:
+    if not student_snapshot.exists:
         raise BadRequestException("The selected student record was not found")
     student = student_snapshot.to_dict() or {}
+    if user.get("role") in {UserRole.FACULTY.value, UserRole.MENTOR.value}:
+        if not _is_assigned_mentor(student, user.get("uid")):
+            raise ForbiddenException("Mentors can publish marks only for students assigned to them")
+    else:
+        _require_marks_publisher(user)
     semester = _semester_number(data.get("semester"))
     if semester < 1:
         raise BadRequestException("Semester must be a valid semester number or Roman numeral")
 
     course = str(student.get("course") or student.get("program") or "").strip()
     duration = student.get("durationYears")
-    config_snapshot = None
-    config = {}
-    if duration is None or not student.get("academicYear"):
-        config_snapshot = db.collection("settings").document("academics").get()
-        config = config_snapshot.to_dict() or {}
+    config_snapshot = db.collection("settings").document("academics").get()
+    config = config_snapshot.to_dict() or {}
+    configured_course = next((item for item in config.get("courses", [])
+                              if isinstance(item, dict)
+                              and str(item.get("name") or "").strip().casefold() == course.casefold()), {})
     if duration is None:
-        match = next((item for item in config.get("courses", [])
-                      if str(item.get("name") or "").strip().casefold() == course.casefold()), None)
-        duration = (match or {}).get("durationYears")
+        duration = configured_course.get("durationYears")
     try:
         duration = int(duration)
     except (TypeError, ValueError):
@@ -451,12 +570,21 @@ def publish_semester_result(data: dict, user=Depends(require_role(UserRole.ADMIN
         if not isinstance(subject, dict):
             raise BadRequestException("Each subject must be a valid record")
         marks = _optional_number({"marks": subject.get("marks")}, "marks", maximum=100)
+        subject_name = str(subject.get("name") or "").strip()[:160]
+        subject_grade = str(subject.get("grade") or "").strip()[:16]
+        if (marks is not None or subject_grade) and not subject_name:
+            raise BadRequestException("Every subject with marks or a grade needs a subject name")
         clean_subjects.append({
-            "name": str(subject.get("name") or "")[:160],
+            "name": subject_name,
             "marks": marks,
-            "grade": str(subject.get("grade") or "")[:16],
+            "grade": subject_grade,
         })
-    if sgpa is None and cgpa is None and backlogs is None and not clean_subjects:
+    registered_subjects = configured_course.get("semesterSubjects", {}).get(str(semester), []) if isinstance(configured_course.get("semesterSubjects", {}), dict) else []
+    registered_subject_names = {str(name).strip().casefold() for name in registered_subjects}
+    if registered_subject_names and any(subject["name"].strip().casefold() not in registered_subject_names for subject in clean_subjects):
+        raise BadRequestException("Subject names must match the Admin exam register for this course and semester")
+    has_subject_data = any(subject["marks"] is not None or subject["grade"].strip() for subject in clean_subjects)
+    if sgpa is None and cgpa is None and backlogs is None and not has_subject_data:
         raise BadRequestException("Provide at least one result metric or subject record")
 
     academic_year = str(data.get("academicYear") or student.get("academicYear") or config.get("activeAcademicYear") or "").strip()[:20]

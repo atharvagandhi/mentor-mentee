@@ -316,7 +316,7 @@ service cloud.firestore {
     }
 
     function canReadStudent(studentId) {
-      return isAdmin() || isDean() || isAdmissionCell()
+      return isAdmin() || isDean() || isAdmissionCell() || isExamSection()
         || (approvedStudent() && studentId == uid())
         || (isHod() && sameDepartmentData(resource.data))
         || (isTeachingStaff() && (
@@ -396,6 +396,12 @@ service cloud.firestore {
 
     function isAdmissionCell() {
       return signedIn() && role() == 'SECTION_HEAD' && currentDepartment() == 'Admission Cell';
+    }
+
+    function isExamSection() {
+      return signedIn() && role() == 'SECTION_HEAD'
+        && currentDepartment() is string
+        && currentDepartment().matches('(?i).*exam.*');
     }
 
     function mentorsStudent(studentId) {
@@ -630,12 +636,17 @@ service cloud.firestore {
     // Academic records are visible to the student, their assigned mentor, and the relevant office.
     match /academic_results/{resultId} {
       allow read: if signedIn() && (
-        resource.data.studentId == uid() || isAdmin() || isDean()
+        resource.data.studentId == uid() || isAdmin() || isDean() || isExamSection()
         || (isHod() && sameDepartmentData(resource.data))
         || mentorsStudent(resource.data.studentId)
       );
       allow create, update: if isAdmin();
       allow delete: if isAdmin();
+    }
+
+    // Mentor submissions are read and published through the authenticated API.
+    match /academic_result_drafts/{draftId} {
+      allow read, write: if false;
     }
 
     // Fee ledgers and payment receipts are backend-only. The Admissions API

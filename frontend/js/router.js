@@ -24,6 +24,7 @@ const routes = {
   '/chat': './pages/chat.js',
   '/mentor/dashboard': './pages/mentor/dashboard.js',
   '/mentor/students': './pages/mentor/students.js',
+  '/mentor/marks': './pages/mentor/marks.js',
   '/mentor/meetings': './pages/mentor/meetings.js',
   '/mentor/issues': './pages/mentor/issues.js',
   '/mentor/notes': './pages/mentor/notes.js',
@@ -44,6 +45,7 @@ const routes = {
   '/dean/allocation': './pages/admin/allocation.js',
   '/dean/directory': './pages/admin/users.js',
   '/section/dashboard': './pages/section/dashboard.js',
+  '/section/exams': './pages/section/exams.js',
   '/section/escalations': './pages/section/escalations.js',
   '/admin/dashboard': './pages/admin/dashboard.js',
   '/admin/marks': './pages/admin/marks.js',
@@ -197,10 +199,12 @@ async function handleRoute() {
     const role = String(profile.role).toUpperCase();
     const isGlobalRoute = ['/chat', '/meeting-room'].includes(path);
 
-    // The former Exam Section dashboard has been retired; academic records are
-    // now managed by Admin. Admission Cell section users keep their dashboard.
-    if (role === 'SECTION_HEAD' && String(profile.department || '').trim().toLowerCase().includes('exam') && path.startsWith('/section')) {
-      return navigateTo('/landing');
+    const isExamSection = role === 'SECTION_HEAD' && String(profile.department || '').trim().toLowerCase().includes('exam');
+    if (isExamSection && path.startsWith('/section') && path !== '/section/exams') {
+      return navigateTo('/section/exams');
+    }
+    if (path === '/section/exams' && !isExamSection && role !== 'ADMIN') {
+      return navigateTo(getRoleDashboardPath(role));
     }
 
     // 🔒 Mandatory 25% Booklet Lock for Students: Disabled for now
@@ -231,7 +235,7 @@ async function handleRoute() {
       if (path === '/mentor/booklet' && !['FACULTY', 'MENTOR', 'HOD', 'DEAN', 'ADMIN'].includes(role)) return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/hod') && role !== 'HOD') return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/dean') && role !== 'DEAN') return navigateTo(getRoleDashboardPath(role));
-      if (path.startsWith('/section') && role !== 'SECTION_HEAD') return navigateTo(getRoleDashboardPath(role));
+      if (path.startsWith('/section') && role !== 'SECTION_HEAD' && !(path === '/section/exams' && role === 'ADMIN')) return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/admin') && role !== 'ADMIN') return navigateTo(getRoleDashboardPath(role));
     }
   }
@@ -271,7 +275,7 @@ async function handleRoute() {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const cacheBuster = attempt > 1 ? `&_retry=${Date.now()}` : '';
-        const moduleVersion = path === '/meeting-room' ? 29 : 27;
+        const moduleVersion = path === '/meeting-room' ? 29 : 28;
         module = await import(`${modulePath}?v=${moduleVersion}${cacheBuster}`);
         break;
       } catch (err) {
