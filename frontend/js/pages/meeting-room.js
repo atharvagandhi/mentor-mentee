@@ -4622,8 +4622,8 @@ ${actionSummary}
   });
 
   /**
-   * AUTO AI EXTRACTION & GOOGLE DRIVE UPLOAD
-   * Automatically stops voice recording, uploads to Google Drive folder,
+   * AUTO AI EXTRACTION & CLOUD RECORDING UPLOAD
+   * Automatically stops voice recording, uploads to the configured cloud storage,
    * transcribes audio, extracts Agenda and Issues Discussed, and fills
    * the whole official institutional report points.
    */
@@ -4638,9 +4638,9 @@ ${actionSummary}
     }
     const audioBlob = await stopRecording();
 
-    // 2. Upload voice recording to Google Drive
+    // 2. Upload voice recording to the configured cloud storage
     if (stepDrive) {
-      stepDrive.innerHTML = '<span class="step-icon">☁️</span> <span>Uploading voice recording to Google Drive folder...</span>';
+      stepDrive.innerHTML = '<span class="step-icon">☁️</span> <span>Uploading voice recording to cloud storage...</span>';
     }
 
     let driveUrl = uploadedDriveRecording?.webViewLink || uploadedDriveRecording?.url || '';
@@ -4696,12 +4696,14 @@ ${actionSummary}
     if (stepDrive) {
       if (driveFileId && uploadedDriveRecording?.storage === 'google_drive') {
         stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Google Drive.</span>';
+      } else if (driveFileId && uploadedDriveRecording?.storage === 'supabase_storage') {
+        stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Supabase Storage.</span>';
       } else if (driveFileId && uploadedDriveRecording?.storage === 'local_storage') {
-        stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Recording saved on this server, but Google Drive storage is not active.</span>';
+        stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Recording saved on this server, but cloud storage is not active.</span>';
       } else if (recordingUploadError) {
-        stepDrive.innerHTML = `<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Drive upload failed. The recording was downloaded to this device; report extraction will continue. ${escapeHtml(recordingUploadError.slice(0, 220))}</span>`;
+        stepDrive.innerHTML = `<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Cloud recording upload failed. The recording was downloaded to this device; report extraction will continue. ${escapeHtml(recordingUploadError.slice(0, 220))}</span>`;
       } else {
-        stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Recording was downloaded to this device. Google Drive storage is not configured.</span>';
+        stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Recording was downloaded to this device. Cloud storage is not configured.</span>';
       }
     }
 
