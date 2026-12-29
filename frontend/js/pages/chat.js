@@ -412,9 +412,10 @@ async function openGroupConversation(groupChatInfo, user) {
     input.value = '';
     input.focus();
     try {
-      const roleStr = isMentorUser ? 'MENTOR' : 'STUDENT';
+      const roleStr = String(user.role || (isMentorUser ? 'MENTOR' : 'STUDENT')).toUpperCase();
       await ChatService.sendMessage(activeChatId, user.id, text, user.name, roleStr);
     } catch (err) {
+      if (!input.value) input.value = text;
       console.error('Failed to send group message:', err);
       showToast('Failed to send message: ' + err.message, 'error');
     }
@@ -612,9 +613,10 @@ async function openDirectConversation(studentId, mentorId, contactName, contactR
     input.value = '';
     input.focus();
     try {
-      const roleStr = isMentorUser ? 'MENTOR' : 'STUDENT';
+      const roleStr = String(user.role || (isMentorUser ? 'MENTOR' : 'STUDENT')).toUpperCase();
       await ChatService.sendMessage(activeChatId, user.id, text, user.name, roleStr);
     } catch (err) {
+      if (!input.value) input.value = text;
       console.error('Failed to send message:', err);
       showToast('Failed to send message: ' + err.message, 'error');
     }
