@@ -1,10 +1,10 @@
 /**
- * Lumina — Firestore Service Layer
- * All data operations go directly through Firebase Firestore.
+ * Lumina — Supabase Service Layer
+ * All data operations go directly through Supabase Supabase.
  * No mock data. No backend API calls for CRUD.
  */
 
-import { db } from '/js/firebase-init.js';
+import { db } from '/js/supabase-client.js';
 import {
   collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, startAfter, serverTimestamp, onSnapshot, Timestamp, arrayUnion, writeBatch, increment, getCountFromServer
@@ -235,7 +235,7 @@ export const StudentService = {
       console.warn('Error fetching students by mentor:', e);
       try {
         // Mentor roster is also available through the authenticated backend,
-        // which avoids exposing broader student queries to Firestore clients.
+        // which avoids exposing broader student queries to Supabase clients.
         const { api } = await import('/js/api.js');
         const response = await api.get('/mentor/students');
         const res = Array.isArray(response) ? response : [];
@@ -413,7 +413,7 @@ export const StudentService = {
   },
 
   async approve(uid) {
-    const { auth } = await import('/js/firebase-init.js');
+    const { auth } = await import('/js/supabase-client.js');
     if (!auth.currentUser) throw new Error('Sign in to approve student accounts.');
     const { claims } = await auth.currentUser.getIdTokenResult(true);
     const { api } = await import('/js/api.js');
@@ -666,7 +666,7 @@ export const FacultyService = {
   },
 
   async approve(uid) {
-    const { auth } = await import('/js/firebase-init.js');
+    const { auth } = await import('/js/supabase-client.js');
     if (!auth.currentUser) throw new Error('Sign in to approve faculty accounts.');
     const { claims } = await auth.currentUser.getIdTokenResult(true);
     const { api } = await import('/js/api.js');
@@ -779,7 +779,7 @@ export const MeetingService = {
   },
 
   /**
-   * Save AI-generated notes to a meeting document in Firestore.
+   * Save AI-generated notes to a meeting document in Supabase.
    * Called automatically by autoExtractAndSaveMeetingReport() at meeting end.
    * @param {string} id - Meeting document ID
    * @param {Object} aiNotes - Structured AI notes (topic, issuesDiscussed, actionItems, tasks, riskSignals, etc.)
@@ -831,12 +831,12 @@ export const MeetingService = {
 
     let token = null;
     try {
-      const { auth } = await import('/js/firebase-init.js');
+      const { auth } = await import('/js/supabase-client.js');
       if (auth.currentUser) {
         token = await auth.currentUser.getIdToken();
       }
     } catch (e) {
-      console.warn('Could not retrieve Firebase auth token for recording upload:', e);
+      console.warn('Could not retrieve Supabase auth token for recording upload:', e);
     }
 
     if (!token) throw new Error('Sign in before uploading a meeting recording.');
@@ -861,7 +861,7 @@ export const MeetingService = {
    * Retrieve recording details and Google Drive link for a meeting.
    */
   async getRecording(meetingId) {
-    const { auth } = await import('/js/firebase-init.js');
+    const { auth } = await import('/js/supabase-client.js');
     if (!auth.currentUser) throw new Error('Sign in to view recording details.');
     const { API_BASE_URL } = await import('/js/config.js');
     const token = await auth.currentUser.getIdToken();
@@ -874,7 +874,7 @@ export const MeetingService = {
   },
 
   async transcribeStoredRecording(meetingId) {
-    const { auth } = await import('/js/firebase-init.js');
+    const { auth } = await import('/js/supabase-client.js');
     if (!auth.currentUser) throw new Error('Sign in to transcribe this meeting recording.');
     const { API_BASE_URL } = await import('/js/config.js');
     const token = await auth.currentUser.getIdToken();
@@ -888,7 +888,7 @@ export const MeetingService = {
   },
 
   async downloadRecording(meetingId) {
-    const { auth } = await import('/js/firebase-init.js');
+    const { auth } = await import('/js/supabase-client.js');
     if (!auth.currentUser) throw new Error('Sign in to view this recording.');
     const { API_BASE_URL } = await import('/js/config.js');
     const token = await auth.currentUser.getIdToken();
@@ -1670,7 +1670,7 @@ export const DepartmentService = {
     const time = now();
     const department = snap(await getDoc(doc(db, 'departments', departmentId)));
 
-    // Role changes must go through the trusted backend so matching Firebase claims are set.
+    // Role changes must go through the trusted backend so matching Supabase claims are set.
     if (newHodFacultyId) {
       await AdminService.updateUser(newHodFacultyId, {
         role: 'HOD',

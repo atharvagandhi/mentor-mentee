@@ -11,7 +11,7 @@ from app.schemas.action_item import ActionItemUpdateRequest
 from app.repositories.action_item_repository import ActionItemRepository
 from app.repositories.student_repository import StudentRepository
 from app.repositories.meeting_repository import MeetingRepository
-from app.firebase.client import firebase_auth, db
+from app.supabase.client import supabase_auth, db
 from app.core.exceptions import NotFoundException, ForbiddenException, BadRequestException, ServiceUnavailableException
 from app.utils.helpers import get_timestamp
 import re
@@ -122,8 +122,8 @@ def update_profile(data: StudentProfileUpdate, user = Depends(get_student_user),
 
 @router.post("/profile/parent-phone/verify")
 def verify_parent_phone(data: dict, user=Depends(get_student_user)):
-    """Store a parent/guardian phone only after Firebase Phone Auth proves control of it."""
-    if not firebase_auth or not db:
+    """Store a parent/guardian phone only after Supabase Phone Auth proves control of it."""
+    if not supabase_auth or not db:
         raise ServiceUnavailableException("Phone verification is not configured")
     phone = str(data.get("parentPhone") or "").strip()
     proof_token = str(data.get("phoneProofToken") or "").strip()
@@ -132,11 +132,9 @@ def verify_parent_phone(data: dict, user=Depends(get_student_user)):
     if not proof_token or len(proof_token) > 10000:
         raise BadRequestException("Complete the SMS verification before saving this number")
     try:
-        proof = firebase_auth.verify_phone_proof(proof_token, check_revoked=True)
+        proof = supabase_auth.verify_phone_proof(proof_token, check_revoked=True)
     except Exception:
         raise BadRequestException("Phone verification expired. Request a new code and try again")
-    if (proof.get("firebase") or {}).get("sign_in_provider") != "phone":
-        raise ForbiddenException("Complete SMS verification before saving this number")
     if proof.get("phone_number") != phone:
         raise ForbiddenException("The verified number does not match the parent number entered")
 

@@ -64,7 +64,7 @@ const routes = {
 
 const authFreeRoutes = ['/landing', '/login', '/register'];
 
-// Map a Firestore role string to the correct dashboard URL prefix
+// Map a Supabase role string to the correct dashboard URL prefix
 function getRoleDashboardPath(role) {
   if (!role) return '/login';
   switch (role.toUpperCase()) {
@@ -216,7 +216,7 @@ async function handleRoute() {
     /*
     if (role === 'STUDENT') {
       try {
-        const { auth } = await import('./firebase-init.js');
+        const { auth } = await import('./supabase-client.js');
         if (auth && !auth.currentUser) {
           await new Promise(resolve => setTimeout(resolve, 1000));
         }

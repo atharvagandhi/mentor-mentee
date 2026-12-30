@@ -1,4 +1,4 @@
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.supabase.query import FieldFilter
 from app.repositories.base_repository import BaseRepository
 
 class DepartmentRepository(BaseRepository):

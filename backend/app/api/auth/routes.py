@@ -6,14 +6,14 @@ from typing import Any
 
 import logging
 import httpx
-from google.api_core.exceptions import ResourceExhausted
-from google.cloud.firestore_v1.base_query import FieldFilter
+from psycopg.errors import InsufficientResources as ResourceExhausted
+from app.supabase.query import FieldFilter
 from fastapi import APIRouter, Depends, Request, Response
 
 logger = logging.getLogger(__name__)
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.config import settings
-from app.firebase.client import firebase_auth, db
+from app.supabase.client import supabase_auth, db
 from app.services.auth_service import AuthService
 from app.core.dependencies import get_current_user
 from app.core.exceptions import BadRequestException, ForbiddenException, ServiceUnavailableException, UnauthorizedException
@@ -82,7 +82,7 @@ def _auth_rate_limit(key: str, action: str, maximum: int, seconds: int) -> None:
 
 
 def _get_profile(uid: str, signed_role: str | None = None):
-    # Firebase custom claims are server-signed. Use the role to avoid reading
+    # Supabase custom claims are server-signed. Use the role to avoid reading
     # both profile collections on every established account login.
     role = str(signed_role or '').upper()
     if role in VALID_ROLES:
@@ -127,18 +127,18 @@ def _provision_claims(decoded: dict[str, Any]) -> dict[str, Any]:
         raise ForbiddenException("Your platform account does not have an assigned role")
     if role not in SELF_SERVICE_ROLES and not role_claims_match(decoded, role):
         raise ForbiddenException("A trusted administrator must provision this role before sign-in")
-    firebase_auth.set_custom_user_claims(uid, claims_for_account(role, True))
+    supabase_auth.set_custom_user_claims(uid, claims_for_account(role, True))
     return {**profile, 'id': uid}
 
 
 def _identity_request(action: str, payload: dict[str, Any]) -> dict[str, Any]:
-    if not firebase_auth:
+    if not supabase_auth:
         raise ServiceUnavailableException("Authentication is not configured")
     try:
         if action == 'signInWithPassword':
-            return firebase_auth.sign_in(payload['email'], payload['password'])
+            return supabase_auth.sign_in(payload['email'], payload['password'])
         if action == 'sendOobCode':
-            firebase_auth.recover(payload['email'])
+            supabase_auth.recover(payload['email'])
             return {}
     except Exception:
         if action == 'signInWithPassword':
@@ -164,7 +164,7 @@ def login_with_server_session(payload: dict[str, Any], response: Response, reque
     """Authenticate with Supabase and issue the session cookie."""
     client_ip = request.client.host if request.client else "unknown"
     _auth_rate_limit(client_ip, "login_ip", maximum=10, seconds=60)
-    if not firebase_auth or not db:
+    if not supabase_auth or not db:
         raise ServiceUnavailableException("Authentication service is not configured")
     email = str(payload.get('email') or '').strip().lower()
     if email:
@@ -176,15 +176,15 @@ def login_with_server_session(payload: dict[str, Any], response: Response, reque
         'email': email, 'password': password, 'returnSecureToken': True,
     })
     try:
-        decoded = firebase_auth.verify_id_token(sign_in['access_token'])
+        decoded = supabase_auth.verify_id_token(sign_in['access_token'])
         profile = _provision_claims(decoded)
-        refreshed = firebase_auth.refresh(sign_in['refresh_token'])
+        refreshed = supabase_auth.refresh(sign_in['refresh_token'])
         _set_session(response, refreshed['access_token'])
     except (ForbiddenException, UnauthorizedException, ServiceUnavailableException):
         raise
     except ResourceExhausted:
-        logger.warning("Firestore quota exceeded during login")
-        raise ServiceUnavailableException("Database quota temporarily exceeded. Please wait for reset or check Firebase billing.")
+        logger.warning("Supabase database resource limit reached during login")
+        raise ServiceUnavailableException("Database quota temporarily exceeded. Please wait for reset or check Supabase connectivity.")
     except Exception as exc:
         logger.exception("Login verification failed")
         raise UnauthorizedException("Unable to verify this account")
@@ -214,7 +214,7 @@ def register_account(payload: dict[str, Any], request: Request):
     """Create pending self-registration accounts with the Admin SDK only."""
     client_ip = request.client.host if request.client else "unknown"
     _auth_rate_limit(client_ip, "register_ip", maximum=5, seconds=60)
-    if not firebase_auth or not db:
+    if not supabase_auth or not db:
         raise ServiceUnavailableException("Registration service is not configured")
     email = str(payload.get('email') or '').strip().lower()
     password = str(payload.get('password') or '')
@@ -319,7 +319,7 @@ def register_account(payload: dict[str, Any], request: Request):
     user = None
     collection = 'students' if role == 'STUDENT' else 'faculty'
     try:
-        user = firebase_auth.create_user(email=email, password=password, email_confirm=True)
+        user = supabase_auth.create_user(email=email, password=password, email_confirm=True)
         profile = {
             'id': user.uid, 'email': email, 'name': str(profile_input['name']).strip(),
             'role': role, 'department': department,
@@ -358,7 +358,7 @@ def register_account(payload: dict[str, Any], request: Request):
             except Exception:
                 logger.exception("Could not remove incomplete registration profile %s", user.uid)
             try:
-                firebase_auth.delete_user(user.uid)
+                supabase_auth.delete_user(user.uid)
             except Exception:
                 logger.exception("Could not remove incomplete registration account %s", user.uid)
         message = str(exc).lower()
@@ -393,10 +393,10 @@ def get_me(user = Depends(get_current_user), auth_service: AuthService = Depends
 
 @router.post("/session")
 def refresh_session(response: Response, credentials: HTTPAuthorizationCredentials = Depends(token_security)):
-    if not credentials or not firebase_auth:
+    if not credentials or not supabase_auth:
         raise UnauthorizedException("Authentication required")
     try:
-        firebase_auth.verify_id_token(credentials.credentials)
+        supabase_auth.verify_id_token(credentials.credentials)
     except Exception:
         raise UnauthorizedException("Invalid authentication credentials")
     _set_session(response, credentials.credentials)

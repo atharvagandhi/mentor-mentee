@@ -59,7 +59,7 @@ class SupabaseAuth:
         methods = {item.get("method") for item in claims.get("amr", []) if isinstance(item, dict)}
         if not user.get("phone_confirmed_at") or not methods.intersection({"otp", "phone", "sms"}):
             raise RuntimeError("A verified SMS session is required")
-        return {"phone_number": user.get("phone"), "firebase": {"sign_in_provider": "phone"}}
+        return {"phone_number": user.get("phone")}
 
     def verify_session_cookie(self, token, **kwargs):
         return self.verify_id_token(token, **kwargs)

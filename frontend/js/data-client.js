@@ -1,4 +1,4 @@
-import { supabase } from './firebase-init.js';
+import { supabase } from './supabase-client.js';
 
 const pathOf = (base, parts) => [base?.path, ...parts].filter(Boolean).join('/');
 const reference = (kind, path) => ({ kind, path, id: path.split('/').at(-1) });

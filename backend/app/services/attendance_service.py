@@ -1,6 +1,6 @@
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.supabase.query import FieldFilter
 from app.core.exceptions import BadRequestException, NotFoundException
-from app.firebase.client import db
+from app.supabase.client import db
 from app.utils.helpers import get_timestamp
 
 

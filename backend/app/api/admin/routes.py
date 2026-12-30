@@ -7,7 +7,7 @@ from app.services.allocation_service import AllocationService
 from app.repositories.department_repository import DepartmentRepository
 from app.repositories.student_repository import StudentRepository
 from app.repositories.faculty_repository import FacultyRepository
-from app.firebase.client import firebase_auth
+from app.supabase.client import supabase_auth
 from app.core.role_claims import claims_for_account
 from app.core.exceptions import BadRequestException, NotFoundException
 from app.utils.helpers import get_timestamp
@@ -50,8 +50,8 @@ def get_users(user=Depends(get_admin_user)):
 
 @router.post("/users")
 def create_user(data: dict, user=Depends(get_admin_user)):
-    if not firebase_auth:
-        raise BadRequestException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise BadRequestException("Supabase authentication is not configured")
     role = str(data.get("role", "")).upper()
     if role not in {"STUDENT", "FACULTY", "MENTOR", "HOD", "DEPARTMENT_COORDINATOR", "SUB_ADMIN", "SECTION_HEAD", "DEAN", "ADMIN"}:
         raise BadRequestException("Invalid role")
@@ -67,7 +67,7 @@ def create_user(data: dict, user=Depends(get_admin_user)):
             raise BadRequestException("A student can only be assigned to a mentor from the same department and school")
         if int(mentor.get("assignedStudentCount") or 0) >= int(mentor.get("maxStudents") or 20):
             raise BadRequestException("Selected mentor has reached their student capacity")
-    created = firebase_auth.create_user(
+    created = supabase_auth.create_user(
         email=email,
         password=password,
         display_name=data.get("name"),
@@ -131,7 +131,7 @@ def create_user(data: dict, user=Depends(get_admin_user)):
         faculty_repo.update(profile["mentorId"], {
             "assignedStudentCount": int((mentor or {}).get("assignedStudentCount") or 0) + 1
         })
-    firebase_auth.set_custom_user_claims(created.uid, claims_for_account(role, True))
+    supabase_auth.set_custom_user_claims(created.uid, claims_for_account(role, True))
     if role == "STUDENT" and not profile.get("mentorId"):
         auto_assign_student(created.uid)
         return repo.get_by_id(created.uid) or profile
@@ -209,8 +209,8 @@ def update_user(user_id: str, data: dict, user=Depends(get_admin_user)):
     updated_profile = repo.get_by_id(user_id)
     if existing_faculty and str(updated_profile.get("role", "")).upper() in {"FACULTY", "MENTOR", "HOD"} and ("department" in updates or "departmentId" in updates or "role" in updates):
         auto_allocate_department(updated_profile.get("departmentId") or updated_profile.get("department"))
-    if firebase_auth and ({"role", "status", "isApproved"} & set(updates)):
-        firebase_auth.set_custom_user_claims(
+    if supabase_auth and ({"role", "status", "isApproved"} & set(updates)):
+        supabase_auth.set_custom_user_claims(
             user_id,
             claims_for_account(
                 updated_profile.get("role"),
@@ -238,13 +238,13 @@ def approve_user(user_id: str, user=Depends(get_admin_user)):
         profile = faculty_repo.get_by_id(user_id)
     if not profile:
         raise NotFoundException("User not found")
-    if not firebase_auth:
-        raise BadRequestException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise BadRequestException("Supabase authentication is not configured")
 
     role = str(profile.get("role", "")).upper()
     profile.update({"status": "approved", "isApproved": True, "updatedAt": get_timestamp()})
     repo.update(user_id, {"status": "approved", "isApproved": True, "updatedAt": profile["updatedAt"]})
-    firebase_auth.set_custom_user_claims(user_id, claims_for_account(role, True))
+    supabase_auth.set_custom_user_claims(user_id, claims_for_account(role, True))
     if role == UserRole.STUDENT.value and not profile.get("mentorId") and (profile.get("departmentId") or profile.get("department")):
         auto_assign_student(user_id)
         profile = student_repo.get_by_id(user_id) or profile
@@ -263,8 +263,8 @@ def delete_user(user_id: str, user=Depends(get_admin_user)):
         faculty_repo.delete(user_id)
     else:
         raise NotFoundException("User not found")
-    if firebase_auth:
-        firebase_auth.delete_user(user_id)
+    if supabase_auth:
+        supabase_auth.delete_user(user_id)
     return {"status": "deleted", "userId": user_id}
 
 

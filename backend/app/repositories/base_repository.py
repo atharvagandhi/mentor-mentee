@@ -1,13 +1,13 @@
 from typing import Optional
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.supabase.query import FieldFilter
 from app.core.exceptions import ServiceUnavailableException
 
 
 class BaseRepository:
     def __init__(self, collection_name: str):
-        from app.firebase.client import db
+        from app.supabase.client import db
         if not db:
-            raise ServiceUnavailableException("Firestore is not configured")
+            raise ServiceUnavailableException("Supabase is not configured")
         self.db = db
         self.collection_name = collection_name
         self.collection_ref = db.collection(collection_name)
@@ -54,8 +54,8 @@ class BaseRepository:
             for field, op, value in filters:
                 ref = ref.where(filter=FieldFilter(field, op, value))
         if order_by:
-            from google.cloud.firestore_v1 import query as q
-            dir_val = q.Query.ASCENDING if direction == 'ASCENDING' else q.Query.DESCENDING
+            from app.supabase.query import Query as DocumentQuery
+            dir_val = DocumentQuery.ASCENDING if direction == 'ASCENDING' else DocumentQuery.DESCENDING
             ref = ref.order_by(order_by, direction=dir_val)
         if limit:
             ref = ref.limit(limit)

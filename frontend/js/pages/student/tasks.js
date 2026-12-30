@@ -372,7 +372,7 @@ export async function render(container) {
     });
   });
 
-  // Load from Firestore
+  // Load from Supabase
   try {
     tasks = await TaskService.getByStudent(user.id);
   } catch (err) {

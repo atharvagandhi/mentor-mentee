@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from app.config import settings
 from app.core.dependencies import get_current_user
 from app.core.exceptions import BadRequestException, ForbiddenException, ServiceUnavailableException
-from app.firebase.client import db
+from app.supabase.client import db
 
 router = APIRouter(prefix="/storage", tags=["Storage"])
 BUCKET = "lumina-photos"

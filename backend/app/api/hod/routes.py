@@ -7,7 +7,7 @@ from app.services.report_service import ReportService
 from app.services.risk_service import RiskService
 from app.repositories.issue_repository import IssueRepository
 from app.repositories.faculty_repository import FacultyRepository
-from app.firebase.client import firebase_auth
+from app.supabase.client import supabase_auth
 from app.core.role_claims import claims_for_account
 from app.repositories.student_repository import StudentRepository
 from app.repositories.department_repository import DepartmentRepository
@@ -339,12 +339,12 @@ def approve_faculty(faculty_id: str, user=Depends(get_hod_user)):
         raise ForbiddenException("You can only approve faculty in your department")
     if profile.get("role") != UserRole.FACULTY.value or profile.get("status") != "pending":
         raise BadRequestException("Only pending faculty accounts can be approved by an HOD")
-    if not firebase_auth:
-        raise BadRequestException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise BadRequestException("Supabase authentication is not configured")
 
     updated_at = get_timestamp()
     faculty_repo.update(faculty_id, {"status": "approved", "isApproved": True, "updatedAt": updated_at})
-    firebase_auth.set_custom_user_claims(faculty_id, claims_for_account(UserRole.FACULTY.value, True))
+    supabase_auth.set_custom_user_claims(faculty_id, claims_for_account(UserRole.FACULTY.value, True))
     try:
         AllocationService().auto_allocate(_department_scope(user))
     except Exception:

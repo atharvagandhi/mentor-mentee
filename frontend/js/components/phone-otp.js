@@ -102,7 +102,7 @@ export class PhoneOtpController {
     this.setStatus('Sending code…');
     try {
       await this.clearSession();
-      const { createPhoneClient } = await import('/js/firebase-init.js');
+      const { createPhoneClient } = await import('/js/supabase-client.js');
       this.otpApp = createPhoneClient();
       this.otpAuth = this.otpApp.auth;
       const { error } = await this.otpAuth.signInWithOtp({ phone, options: { shouldCreateUser: true } });

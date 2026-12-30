@@ -1,1 +1,0 @@
-# Initialize firebase package

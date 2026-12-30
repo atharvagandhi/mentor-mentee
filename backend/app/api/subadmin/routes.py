@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from app.core.dependencies import require_role
 from app.core.exceptions import BadRequestException, ForbiddenException, LuminaException, NotFoundException
 from app.core.role_claims import claims_for_account
-from app.firebase.client import db, firebase_auth
+from app.supabase.client import db, supabase_auth
 from app.models.enums import UserRole
 from app.repositories.base_repository import BaseRepository
 from app.repositories.faculty_repository import FacultyRepository
@@ -231,8 +231,8 @@ def dashboard(user=Depends(_sub_admin)):
 
 @router.post("/users")
 def create_basic_user(data: dict, user=Depends(_sub_admin)):
-    if not firebase_auth:
-        raise BadRequestException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise BadRequestException("Supabase authentication is not configured")
     role = str(data.get("role") or "").upper()
     if role not in MANAGEABLE_ROLES:
         raise ForbiddenException("Sub Admin can register students, faculty, or mentors only")
@@ -265,7 +265,7 @@ def create_basic_user(data: dict, user=Depends(_sub_admin)):
     else:
         student_year = None
     try:
-        created = firebase_auth.create_user(email=email, password=password, display_name=name)
+        created = supabase_auth.create_user(email=email, password=password, display_name=name)
     except Exception as error:
         error_code = str(getattr(error, "code", "")).lower()
         error_message = str(error).lower()
@@ -291,7 +291,7 @@ def create_basic_user(data: dict, user=Depends(_sub_admin)):
                         "maxStudents": 20, "assignedStudentCount": 0})
     repository = StudentRepository() if role == "STUDENT" else FacultyRepository()
     repository.create(profile, doc_id=created.uid)
-    firebase_auth.set_custom_user_claims(created.uid, claims_for_account(role, True))
+    supabase_auth.set_custom_user_claims(created.uid, claims_for_account(role, True))
     return profile
 
 

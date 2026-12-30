@@ -1,7 +1,7 @@
 // Student � Booklet Page
 // Comprehensive student record, academic progress, and mentoring logs.
 import { getUserProfile } from '../../auth.js';
-import { db, storage } from '../../firebase-init.js';
+import { db, storage } from '../../supabase-client.js';
 import { doc, getDoc, setDoc } from '/js/data-client.js';
 import { ref, uploadBytes, getDownloadURL } from '/js/storage-client.js';
 import { showToast } from '../../components/toast.js';

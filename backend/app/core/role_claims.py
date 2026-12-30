@@ -1,4 +1,4 @@
-"""Trusted Firebase custom claims for account roles."""
+"""Trusted Supabase custom claims for account roles."""
 
 VALID_ROLES = frozenset({
     "STUDENT", "FACULTY", "MENTOR",
@@ -26,7 +26,7 @@ def claims_for_account(role: str, approved: bool) -> dict:
 
 
 def account_claims_match(decoded: dict, role: str, approved: bool = True) -> bool:
-    """Check that a verified Firebase token already has trusted account claims."""
+    """Check that a verified Supabase token already has trusted account claims."""
     return all(
         decoded.get(key) == value
         for key, value in claims_for_account(role, approved).items()

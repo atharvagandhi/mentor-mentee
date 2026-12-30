@@ -7,8 +7,8 @@ from datetime import datetime, timezone
 from threading import Lock
 from time import monotonic
 
-from google.api_core.exceptions import ResourceExhausted
-from app.firebase.client import db
+from psycopg.errors import InsufficientResources as ResourceExhausted
+from app.supabase.client import db
 from app.core.exceptions import ServiceUnavailableException
 
 logger = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ class SecurityEventService:
     @staticmethod
     def _allow_unauthenticated_event(event: dict) -> bool:
         # Keep an unauthenticated scan from turning logging into an unbounded
-        # Firestore write surface. Authenticated app activity remains complete.
+        # Supabase write surface. Authenticated app activity remains complete.
         peer_ip = event.get("peerIp") or "unknown"
         now = monotonic()
         with _event_window_lock:
@@ -94,13 +94,13 @@ class SecurityEventService:
         if not event.get("authenticated") and not cls._allow_unauthenticated_event(event):
             return
         if not db:
-            logger.warning("Security event could not be persisted: Firestore is unavailable")
+            logger.warning("Security event could not be persisted: Supabase is unavailable")
             return
         try:
             db.collection(cls.COLLECTION).add(event)
         except ResourceExhausted:
             _quota_backoff_until = monotonic() + 60.0
-            logger.warning("Security event logging paused for 60s: Firestore quota exceeded")
+            logger.warning("Security event logging paused for 60s: Supabase database resource limit reached")
         except Exception:
             # Logging must not turn a successful application request into a failure.
             logger.exception("Could not persist a security event")
@@ -110,7 +110,7 @@ class SecurityEventService:
         if not db:
             raise ServiceUnavailableException("Security log storage is not configured")
         try:
-            from google.cloud.firestore_v1 import Query
+            from app.supabase.query import Query
 
             documents = db.collection(cls.COLLECTION).order_by(
                 "createdAt", direction=Query.DESCENDING
@@ -127,8 +127,8 @@ class SecurityEventService:
         if not db:
             raise ServiceUnavailableException("Security log storage is not configured")
         try:
-            from google.cloud.firestore_v1.base_query import FieldFilter
-            from google.cloud.firestore_v1 import Query
+            from app.supabase.query import FieldFilter
+            from app.supabase.query import Query
 
             cutoff_text = cutoff.astimezone(timezone.utc).isoformat()
             documents = db.collection(cls.COLLECTION).where(

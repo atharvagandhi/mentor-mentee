@@ -5,7 +5,7 @@ import { createSidebar } from '/js/components/sidebar.js';
 import { createHeader } from '/js/components/header.js';
 import { showToast } from '/js/components/toast.js';
 import { StudentService, StatsService, BookletService, NotificationService } from '/js/services.js';
-import { db } from '/js/firebase-init.js';
+import { db } from '/js/supabase-client.js';
 import { doc, getDoc, updateDoc, setDoc } from '/js/data-client.js';
 import { escapeHtml } from '/js/utils.js';
 import { getAttendanceStatus, AttendanceService, AttendanceInterventionService, ResultService } from '/js/services/academic-service.js';
@@ -75,7 +75,7 @@ export async function render(container) {
       unassigned = await StudentService.getUnassigned(user.department);
     } catch (pendingError) {
       // Department-wide unassigned records are optional to the mentor view.
-      // Keep the assigned roster visible if Firestore rules deny that query.
+      // Keep the assigned roster visible if Supabase rules deny that query.
       console.warn('[Mentor Students] Pending department roster is unavailable:', pendingError);
     }
     

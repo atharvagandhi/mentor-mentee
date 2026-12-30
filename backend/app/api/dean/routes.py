@@ -8,7 +8,7 @@ from app.repositories.faculty_repository import FacultyRepository
 from app.repositories.issue_repository import IssueRepository
 from app.repositories.meeting_repository import MeetingRepository
 from app.core.exceptions import BadRequestException, NotFoundException, ServiceUnavailableException
-from app.firebase.client import firebase_auth
+from app.supabase.client import supabase_auth
 from app.core.role_claims import claims_for_account
 from app.utils.helpers import get_timestamp
 from datetime import datetime, timezone
@@ -94,12 +94,12 @@ def approve_faculty(faculty_id: str, user=Depends(get_dean_user)):
         raise NotFoundException("Faculty account not found")
     if profile.get("role") != "FACULTY" or profile.get("status") != "pending":
         raise BadRequestException("This account is not eligible for dean approval")
-    if not firebase_auth:
-        raise ServiceUnavailableException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise ServiceUnavailableException("Supabase authentication is not configured")
 
     updated_at = get_timestamp()
     faculty_repo.update(faculty_id, {"status": "approved", "isApproved": True, "updatedAt": updated_at})
-    firebase_auth.set_custom_user_claims(faculty_id, claims_for_account(profile["role"], True))
+    supabase_auth.set_custom_user_claims(faculty_id, claims_for_account(profile["role"], True))
     try:
         AllocationService().auto_allocate(profile.get("departmentId") or profile.get("department"))
     except Exception:
@@ -118,8 +118,8 @@ def update_faculty_role(faculty_id: str, data: dict, user=Depends(get_dean_user)
         raise NotFoundException("Faculty account not found")
     if profile.get("status") != "approved" or profile.get("isApproved") is not True:
         raise BadRequestException("Approve this account before changing its role")
-    if not firebase_auth:
-        raise ServiceUnavailableException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise ServiceUnavailableException("Supabase authentication is not configured")
 
     updates = {"role": role, "updatedAt": get_timestamp()}
     if "department" in data:
@@ -128,5 +128,5 @@ def update_faculty_role(faculty_id: str, data: dict, user=Depends(get_dean_user)
             raise BadRequestException("Department must be a string")
         updates["department"] = department.strip() if department else None
     faculty_repo.update(faculty_id, updates)
-    firebase_auth.set_custom_user_claims(faculty_id, claims_for_account(role, True))
+    supabase_auth.set_custom_user_claims(faculty_id, claims_for_account(role, True))
     return {**profile, **updates}

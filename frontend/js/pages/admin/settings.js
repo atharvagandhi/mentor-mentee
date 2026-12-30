@@ -7,7 +7,7 @@ import { showToast } from '/js/components/toast.js';
 import { SettingsService, WebIssueService } from '/js/services.js';
 import { AIService } from '/js/services/ai-service.js';
 import { MIT_UNIVERSITY_CELLS, getCellsByCategory } from '/js/utils/mit-cells-data.js';
-import { db } from '/js/firebase-init.js';
+import { db } from '/js/supabase-client.js';
 import {
   collection, getDocs, deleteDoc, doc, query, orderBy,
   updateDoc, increment, writeBatch, setDoc, getDoc
@@ -257,7 +257,7 @@ export async function render(container) {
                 <div>
                   <h3 style="font-size:0.95rem;font-weight:600;margin:0;">🧹 Data Cleanup — Remove Duplicate Records</h3>
                   <p style="color:var(--text-secondary);font-size:0.8rem;margin-top:4px;">
-                    Scans Firestore for duplicate user accounts (same email). Keeps the <strong>oldest</strong> record; marks extras for deletion.
+                    Scans Supabase for duplicate user accounts (same email). Keeps the <strong>oldest</strong> record; marks extras for deletion.
                   </p>
                 </div>
                 <button class="btn btn-secondary btn-sm" id="btn-scan-duplicates" style="white-space:nowrap;min-width:120px;">🔍 Scan Now</button>
@@ -383,7 +383,7 @@ export async function render(container) {
 
     } catch (err) {
       console.error('Error loading web issues:', err);
-      webIssuesContainer.innerHTML = '<p class="text-danger">Failed to load web issues from Firestore.</p>';
+      webIssuesContainer.innerHTML = '<p class="text-danger">Failed to load web issues from Supabase.</p>';
     }
   }
 
@@ -963,7 +963,7 @@ export async function render(container) {
           <span style="font-size:1.5rem;">✅</span>
           <div>
             <p style="font-weight:600;color:var(--success);margin:0;">No duplicate records found!</p>
-            <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">All student and faculty emails are unique in Firestore.</p>
+            <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">All student and faculty emails are unique in Supabase.</p>
           </div>
         </div>`;
       return;
@@ -1085,7 +1085,7 @@ export async function render(container) {
   }
 
   /**
-   * Delete a single duplicate Firestore document.
+   * Delete a single duplicate Supabase document.
    * If it's a student with a mentor, decrement the mentor's assignedStudentCount.
    */
   async function deleteDuplicateRecord(docId, colName, mentorId) {
@@ -1107,7 +1107,7 @@ export async function render(container) {
     cleanupResultsEl.innerHTML = `
       <div style="display:flex;align-items:center;gap:10px;padding:16px;">
         <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
-        <span style="font-size:0.85rem;color:var(--text-secondary);">Scanning all student &amp; faculty records in Firestore…</span>
+        <span style="font-size:0.85rem;color:var(--text-secondary);">Scanning all student &amp; faculty records in Supabase…</span>
       </div>`;
     try {
       const groups = await scanDuplicates();

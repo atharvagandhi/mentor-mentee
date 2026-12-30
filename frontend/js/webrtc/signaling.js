@@ -2,7 +2,7 @@
  * @fileoverview WebSocket signaling bridge for real-time room negotiation
  * @module signaling
  */
-import { db } from '/js/firebase-init.js';
+import { db } from '/js/supabase-client.js';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, addDoc, getDocs } from '/js/data-client.js';
 
 export function createSignaling(meetingId, user, isHostExplicit = null) {
@@ -239,7 +239,7 @@ export function createSignaling(meetingId, user, isHostExplicit = null) {
             });
             return true;
         } catch(e) {
-            console.error('[WebRTC] Firestore rejected a meeting signal:', e?.code || e?.message || 'unknown error');
+            console.error('[WebRTC] Supabase rejected a meeting signal:', e?.code || e?.message || 'unknown error');
             return false;
         }
     }

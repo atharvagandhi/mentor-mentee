@@ -2378,7 +2378,7 @@ export async function render(container) {
       }
       return driveRes;
     }).catch(driveErr => {
-      recordingUploadError = driveErr?.message || 'Google Drive upload failed.';
+      recordingUploadError = driveErr?.message || 'Supabase upload failed.';
       console.warn('Google Drive upload notice:', driveErr.message);
       showToast('Recording was downloaded to this device, but cloud storage failed. It may not be available after this session.', 'warning');
       return null;
@@ -4679,8 +4679,8 @@ ${actionSummary}
           driveFileId = driveRes.fileId || '';
         }
       } catch (driveErr) {
-        recordingUploadError = driveErr?.message || 'Google Drive upload failed.';
-        console.warn('Google Drive direct upload notice:', driveErr);
+        recordingUploadError = driveErr?.message || 'Supabase upload failed.';
+        console.warn('Supabase upload notice:', driveErr);
         driveUrl = '';
         driveDownload = '';
         driveFileId = '';
@@ -4695,9 +4695,7 @@ ${actionSummary}
 
     if (stepDrive) {
       const recordingStorageProvider = uploadedDriveRecording?.storage || meeting.recordingStorage;
-      if (driveFileId && recordingStorageProvider === 'google_drive') {
-        stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Google Drive.</span>';
-      } else if (driveFileId && recordingStorageProvider === 'supabase_storage') {
+      if (driveFileId && recordingStorageProvider === 'supabase_storage') {
         stepDrive.innerHTML = '<span class="step-icon" style="color:#10b981;">✅</span> <span style="color:#86efac;font-weight:600;">Voice recording saved to Supabase Storage.</span>';
       } else if (driveFileId && recordingStorageProvider === 'local_storage') {
         stepDrive.innerHTML = '<span class="step-icon" style="color:#f59e0b;">⚠️</span> <span style="color:#fbbf24;font-weight:600;">Recording saved on this server, but cloud storage is not active.</span>';
@@ -4872,7 +4870,7 @@ ${actionSummary}
       recordingUrl: driveUrl,
       recordingDownloadUrl: driveDownload,
       recordingDriveId: driveFileId,
-      recordingStorage: uploadedDriveRecording?.storage || meeting.recordingStorage || 'google_drive',
+      recordingStorage: uploadedDriveRecording?.storage || meeting.recordingStorage || 'supabase_storage',
       department: meeting.department || '',
       preparedBy: meeting.mentorName || user.name || 'Faculty Mentor',
       checkedBy: '',

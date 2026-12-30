@@ -433,7 +433,7 @@ async function openGroupConversation(groupChatInfo, user) {
     input.focus();
   }
 
-  // Initialize group chat document in Firestore
+  // Initialize group chat document in Supabase
   try {
     const chatId = await ChatService.getGroupConversation(
       groupChatInfo.mentorId,

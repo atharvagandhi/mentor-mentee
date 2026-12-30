@@ -1,7 +1,7 @@
 """Create idempotent mentor follow-ups from recorded academic risk signals."""
 
-from google.cloud.firestore_v1.base_query import FieldFilter
-from app.firebase.client import db
+from app.supabase.query import FieldFilter
+from app.supabase.client import db
 from app.services.notification_service import NotificationService
 from app.utils.helpers import get_timestamp
 

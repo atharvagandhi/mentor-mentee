@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.core.dependencies import get_current_user
 from app.core.exceptions import BadRequestException, ForbiddenException, ServiceUnavailableException
-from app.firebase.client import db, firebase_auth
+from app.supabase.client import db, supabase_auth
 from app.utils.helpers import get_timestamp
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
@@ -27,8 +27,8 @@ class PhoneVerificationRequest(BaseModel):
 
 @router.post("/phone/verify")
 def verify_phone(data: PhoneVerificationRequest, user=Depends(get_current_user)):
-    """Verify a Firebase phone-auth proof, then save the number to its allowed field."""
-    if not firebase_auth or not db:
+    """Verify a Supabase phone-auth proof, then save the number to its allowed field."""
+    if not supabase_auth or not db:
         raise ServiceUnavailableException("Phone verification is not configured")
 
     phone = data.phone.strip()
@@ -36,11 +36,9 @@ def verify_phone(data: PhoneVerificationRequest, user=Depends(get_current_user))
         if not re.fullmatch(r"\+[1-9]\d{7,14}", phone):
             raise BadRequestException("Enter the phone number in international format, for example +919876543210")
         try:
-            proof = firebase_auth.verify_phone_proof(data.phoneProofToken, check_revoked=True)
+            proof = supabase_auth.verify_phone_proof(data.phoneProofToken, check_revoked=True)
         except Exception:
             raise BadRequestException("Phone verification expired. Request a new code and try again")
-        if (proof.get("firebase") or {}).get("sign_in_provider") != "phone":
-            raise ForbiddenException("Complete SMS verification before saving this number")
         if proof.get("phone_number") != phone:
             raise ForbiddenException("The verified number does not match the number entered")
 
@@ -65,7 +63,7 @@ def verify_phone(data: PhoneVerificationRequest, user=Depends(get_current_user))
     else:
         raise ForbiddenException("This phone field cannot be changed from this account")
 
-    # Firestore rules use this server-written receipt to reject unverified
+    # Supabase rules use this server-written receipt to reject unverified
     # phone changes made directly from a client.
     receipt_id = f"{uid}_{data.scope}_{data.field}"
     receipt = db.collection("verified_phone_numbers").document(receipt_id)

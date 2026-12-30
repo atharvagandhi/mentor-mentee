@@ -8,23 +8,22 @@ import re
 import time
 from datetime import datetime
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Request
-from fastapi.responses import FileResponse, Response
-from google.cloud.firestore_v1.base_query import FieldFilter
+from fastapi.responses import Response
+from app.supabase.query import FieldFilter
 from app.core.dependencies import get_current_user
 from app.core.rate_limit import enforce_rate_limit
 from app.api.ai.routes import ChatMessage, ChatRequest, execute_ai_chat, transcribe_audio_bytes
 from app.services.meeting_service import MeetingService
-from app.services.drive_service import DriveService
 from app.services.supabase_storage_service import SupabaseStorageService
 from app.repositories.meeting_repository import MeetingRepository
-from app.firebase.client import firebase_auth
+from app.supabase.client import supabase_auth
 from app.core.exceptions import NotFoundException, ForbiddenException, ServiceUnavailableException, BadRequestException
 from app.schemas.ai_notes import AINotesRequest
 from app.utils.helpers import get_timestamp
 from app.config import settings
 from app.services.allocation_service import AllocationService
 from app.services.intervention_service import ensure_student_support_meeting, support_signals
-from app.supabase import documents as admin_firestore
+from app.supabase import documents as document_store
 from uuid import uuid4
 import httpx
 
@@ -217,47 +216,6 @@ def _sanitize_meeting_for_student(meeting: dict, user_id: str) -> dict:
     return safe
 
 
-def _recording_recipient_emails(repo: MeetingRepository, meeting: dict) -> list[str]:
-    recipient_ids = {meeting.get("mentorId")}
-    student_id = meeting.get("studentId")
-    if student_id and student_id != "ALL":
-        recipient_ids.add(student_id)
-    elif meeting.get("mentorId"):
-        for field in ("mentorId", "secondaryMentorId"):
-            for student in repo.db.collection("students").where(
-                filter=FieldFilter(field, "==", meeting["mentorId"])
-            ).stream():
-                recipient_ids.add(student.id)
-
-    emails = set()
-    for user_id in recipient_ids:
-        if not user_id:
-            continue
-        for collection_name in ("students", "faculty"):
-            profile = repo.db.collection(collection_name).document(user_id).get()
-            if profile.exists:
-                user_data = profile.to_dict()
-                if user_data.get("status") == "approved" and user_data.get("isApproved") is True:
-                    if user_data.get("email"):
-                        emails.add(user_data["email"])
-                break
-
-    meeting_scope = meeting
-    department = meeting.get("department")
-    if not meeting.get("departmentId") and not department and meeting.get("studentId") not in (None, "ALL"):
-        student = repo.db.collection("students").document(meeting["studentId"]).get()
-        if student.exists:
-            meeting_scope = {**meeting, **(student.to_dict() or {})}
-            department = meeting_scope.get("department")
-    for profile in repo.db.collection("faculty").stream():
-        data = profile.to_dict()
-        role = data.get("role")
-        if (role in {"ADMIN", "DEAN"} or (role == "HOD" and _same_department(data, meeting_scope))) \
-                and data.get("status") == "approved" and data.get("isApproved") is True and data.get("email"):
-            emails.add(data["email"])
-    return sorted(emails)
-
-
 @router.post("/{meeting_id}/attendance")
 def record_meeting_attendance(meeting_id: str, data: dict = None, user=Depends(get_current_user)):
     repo = MeetingRepository()
@@ -288,7 +246,7 @@ def record_meeting_attendance(meeting_id: str, data: dict = None, user=Depends(g
         "attended": True,
     }
 
-    @admin_firestore.transactional
+    @document_store.transactional
     def save_attendee(transaction):
         snapshot = meeting_ref.get(transaction=transaction)
         current = snapshot.to_dict() or {}
@@ -322,7 +280,7 @@ def record_meeting_attendance_leave(meeting_id: str, data: dict = None, user=Dep
         return {"recorded": False, "reason": "Attendance session was not supplied"}
     left_at = get_timestamp()
 
-    @admin_firestore.transactional
+    @document_store.transactional
     def save_departure(transaction):
         snapshot = meeting_ref.get(transaction=transaction)
         if not snapshot.exists:
@@ -393,8 +351,8 @@ def save_ai_notes(meeting_id: str, data: AINotesRequest, user = Depends(get_curr
     ai_notes_dict = data.dict()
     ai_notes_dict["savedAt"] = get_timestamp()
 
-    if not firebase_auth:
-        raise ServiceUnavailableException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise ServiceUnavailableException("Supabase authentication is not configured")
     saved_at = get_timestamp()
     repo.db.collection("meeting_private").document(meeting_id).set(
         {"aiNotes": ai_notes_dict, "updatedAt": saved_at}, merge=True
@@ -569,8 +527,8 @@ async def save_private_report(meeting_id: str, data: dict, user=Depends(get_curr
     if not (user.get("role") in {"FACULTY", "MENTOR", "HOD"} and user["uid"] == meeting.get("mentorId")) \
             and user.get("role") != "ADMIN":
         raise ForbiddenException("Only the meeting mentor or an administrator can save this report")
-    if not firebase_auth:
-        raise ServiceUnavailableException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise ServiceUnavailableException("Supabase authentication is not configured")
 
     if len(str(data)) > 1_000_000:
         raise HTTPException(status_code=413, detail="Meeting report exceeds the size limit")
@@ -790,20 +748,13 @@ async def upload_meeting_recording(
 
     filename = os.path.basename(file.filename or f"Meeting_{meeting_id}_{mode}.webm")
 
-    provider = (settings.RECORDING_STORAGE_PROVIDER or "google_drive").strip().lower()
-    if provider not in {"google_drive", "supabase"}:
-        raise HTTPException(status_code=503, detail="Recording storage provider is not configured correctly")
-    if provider == "supabase" and len(contents) > 50 * 1024 * 1024:
-        raise HTTPException(
-            status_code=413,
-            detail="This recording is over Supabase Free's 50 MB per-file limit. Download it locally or use a storage plan/provider that accepts larger files.",
-        )
-    drive_service = DriveService()
+    if len(contents) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Recording exceeds the configured 50 MB upload limit")
     mentor_name = (meeting.get("mentorName") if meeting else None) or user.get("name") or "Mentor"
     meeting_date = (meeting.get("date") if meeting else None) or get_timestamp()
 
     try:
-        storage_service = SupabaseStorageService() if provider == "supabase" else drive_service
+        storage_service = SupabaseStorageService()
         result = await storage_service.upload_recording(
             file_bytes=contents,
             filename=filename,
@@ -814,11 +765,6 @@ async def upload_meeting_recording(
         )
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
-    if result.get("storage") == "google_drive" and result.get("fileId"):
-        await drive_service.share_file_with_users(
-            result["fileId"], _recording_recipient_emails(repo, meeting)
-        )
-
     # Convert relative local paths to absolute URLs
     base_url = str(request.base_url).rstrip("/")
     if result.get("webViewLink", "").startswith("/"):
@@ -826,13 +772,13 @@ async def upload_meeting_recording(
     if result.get("downloadLink", "").startswith("/"):
         result["downloadLink"] = f"{base_url}{result['downloadLink']}"
 
-    # Persist recording metadata to Firestore meeting document if db is available
+    # Persist recording metadata on the meeting document
     rec_update = {
             "hasRecording": True,
             "recordingUrl": result.get("webViewLink", ""),
             "recordingDownloadUrl": result.get("downloadLink", ""),
             "recordingDriveId": result.get("fileId", ""),
-            "recordingStorage": result.get("storage", "google_drive"),
+            "recordingStorage": result.get("storage", "supabase_storage"),
             "recordingMode": mode,
             "recordingDuration": duration,
             "recordingUploadedAt": get_timestamp(),
@@ -882,7 +828,7 @@ def get_meeting_recording(meeting_id: str, user = Depends(get_current_user)):
         "recordingUrl": meeting.get("recordingUrl"),
         "recordingDownloadUrl": meeting.get("recordingDownloadUrl"),
         "recordingDriveId": meeting.get("recordingDriveId"),
-        "recordingStorage": meeting.get("recordingStorage", "google_drive"),
+        "recordingStorage": meeting.get("recordingStorage", "supabase_storage"),
         "mode": meeting.get("recordingMode", "audio"),
         "duration": meeting.get("recordingDuration", 0),
         "uploadedAt": meeting.get("recordingUploadedAt")
@@ -917,21 +863,9 @@ async def transcribe_stored_meeting_recording(meeting_id: str, user=Depends(get_
         raise HTTPException(status_code=415, detail="Stored recording does not use a supported audio format")
 
     try:
-        if storage == "local_storage":
-            if not file_id or os.path.basename(file_id) != file_id or any(
-                char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for char in file_id
-            ):
-                raise NotFoundException("Recording file not found")
-            recording_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "static", "recordings"))
-            file_path = os.path.abspath(os.path.join(recording_dir, file_id))
-            if not file_path.startswith(recording_dir + os.sep) or not os.path.isfile(file_path):
-                raise NotFoundException("Recording file not found")
-            with open(file_path, "rb") as recording_file:
-                audio = recording_file.read(MAX_MEETING_TRANSCRIPTION_BYTES + 1)
-        elif storage == "supabase_storage":
-            audio = await SupabaseStorageService().download_recording(file_id)
-        else:
-            audio = await DriveService().download_recording(file_id)
+        if storage != "supabase_storage":
+            raise NotFoundException("Recording is not stored in Supabase")
+        audio = await SupabaseStorageService().download_recording(file_id)
     except ValueError as error:
         raise HTTPException(status_code=413, detail="Stored recording exceeds the current transcription size limit") from error
     except RuntimeError as error:
@@ -967,14 +901,4 @@ async def get_meeting_recording_content(meeting_id: str, user = Depends(get_curr
             media_type=meeting.get("recordingMimeType", "application/octet-stream"),
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
-    if recording_storage != "local_storage":
-        raise NotFoundException("This recording is not stored on this server")
-
-    file_id = str(meeting.get("recordingDriveId") or "")
-    if not file_id or os.path.basename(file_id) != file_id or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for ch in file_id):
-        raise NotFoundException("Recording file not found")
-    recording_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "static", "recordings"))
-    file_path = os.path.abspath(os.path.join(recording_dir, file_id))
-    if not file_path.startswith(recording_dir + os.sep) or not os.path.isfile(file_path):
-        raise NotFoundException("Recording file not found")
-    return FileResponse(file_path, media_type=meeting.get("recordingMimeType", "application/octet-stream"))
+    raise NotFoundException("Recording is not stored in Supabase")

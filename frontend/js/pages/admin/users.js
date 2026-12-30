@@ -1292,7 +1292,7 @@ export async function render(container) {
 
         </div>
         <div class="modal-footer" style="border-top:1px solid var(--border);padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span style="font-size:0.75rem;color:var(--text-muted);">New students will be auto-created in Firebase with their class register credentials (Username = Email, Password = Mobile/Enrollment).</span>
+          <span style="font-size:0.75rem;color:var(--text-muted);">New students will be auto-created in Supabase with their class register credentials (Username = Email, Password = Mobile/Enrollment).</span>
           <div style="display:flex;gap:8px;align-items:center;">
             <label style="font-size:0.8rem;display:flex;align-items:center;gap:6px;cursor:pointer;">
               <input type="checkbox" id="assign-override-chk"> Override existing mentor assignments
@@ -1917,7 +1917,7 @@ export async function render(container) {
     let existingAssignedCount = 0;
     let failCount = 0;
 
-    // Check if any mapped departments need to be created in Firestore
+    // Check if any mapped departments need to be created in Supabase
     const existingDeptNames = new Set(academicDepartmentRecords.map(d => (d.name || '').toLowerCase().trim()));
     for (const spec of systemSchools.length ? [] : sheetSpecializations) {
       const targetDept = deptMapping[spec];

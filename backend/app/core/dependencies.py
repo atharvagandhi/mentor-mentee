@@ -1,8 +1,8 @@
 import logging
-from google.api_core.exceptions import ResourceExhausted
+from psycopg.errors import InsufficientResources as ResourceExhausted
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from app.firebase.client import firebase_auth, db
+from app.supabase.client import supabase_auth, db
 from app.config import settings
 from app.core.exceptions import UnauthorizedException, ForbiddenException, ServiceUnavailableException
 from app.core.role_claims import claims_for_account
@@ -12,20 +12,20 @@ logger = logging.getLogger(__name__)
 security = HTTPBearer(auto_error=False)
 
 def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials = Depends(security)):
-    if not firebase_auth or not db:
+    if not supabase_auth or not db:
         raise ServiceUnavailableException("Authentication service is not configured")
     try:
         # Browser clients use an HttpOnly session cookie. Keep Bearer-token
         # support for non-browser API consumers and cross-origin clients.
         if credentials:
-            decoded_token = firebase_auth.verify_id_token(
+            decoded_token = supabase_auth.verify_id_token(
                 credentials.credentials, check_revoked=True, clock_skew_seconds=10
             )
         else:
             session_cookie = request.cookies.get(settings.SESSION_COOKIE_NAME)
             if not session_cookie:
                 raise UnauthorizedException("Authentication required")
-            decoded_token = firebase_auth.verify_session_cookie(
+            decoded_token = supabase_auth.verify_session_cookie(
                 session_cookie, check_revoked=True, clock_skew_seconds=10
             )
         uid = decoded_token.get('uid')
@@ -71,7 +71,7 @@ def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials
     except (UnauthorizedException, ForbiddenException, ServiceUnavailableException):
         raise
     except ResourceExhausted:
-        logger.warning("Firestore quota exceeded during authentication")
+        logger.warning("Supabase database resource limit reached during authentication")
         raise ServiceUnavailableException("Database quota temporarily exceeded. Please try again shortly.")
     except Exception as exc:
         logger.warning("Token verification failed (%s)", type(exc).__name__)

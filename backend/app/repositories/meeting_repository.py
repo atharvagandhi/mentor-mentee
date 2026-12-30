@@ -18,7 +18,7 @@ class MeetingRepository(BaseRepository):
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc).isoformat()
         field = 'mentorId' if role in ['FACULTY', 'HOD', 'DEAN'] else 'studentId'
-        # Firestore doesn't allow inequality + equality on different fields without composite index,
+        # Supabase doesn't allow inequality + equality on different fields without composite index,
         # so filter status in-memory after fetching approved meetings.
         results = self.query(filters=[(field, '==', user_id), ('status', '==', 'APPROVED')])
         return [r for r in results if r.get('scheduledAt', '') >= now]

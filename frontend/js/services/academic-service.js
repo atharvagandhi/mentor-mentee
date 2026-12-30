@@ -1,4 +1,4 @@
-import { db } from '/js/firebase-init.js';
+import { db } from '/js/supabase-client.js';
 import { CacheManager } from '/js/cache.js';
 import {
   collection, doc, getDoc, getDocs, query, where, setDoc,

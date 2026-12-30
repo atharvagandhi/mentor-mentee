@@ -1,7 +1,7 @@
 """
 Credentials verification and session token generation service
 """
-from app.firebase.client import firebase_auth, db
+from app.supabase.client import supabase_auth, db
 from app.models.enums import UserRole
 from app.utils.helpers import get_timestamp
 from app.core.exceptions import BadRequestException, LuminaException, NotFoundException, ServiceUnavailableException
@@ -10,17 +10,17 @@ from app.core.role_claims import claims_for_account
 class AuthService:
     def register_user(self, data):
         try:
-            if not firebase_auth or not db:
-                raise ServiceUnavailableException("Firebase is not configured")
+            if not supabase_auth or not db:
+                raise ServiceUnavailableException("Supabase is not configured")
             public_roles = {UserRole.STUDENT, UserRole.FACULTY}
             if data.role not in public_roles:
                 raise BadRequestException("Self-registration is limited to students and faculty")
-            user = firebase_auth.create_user(
+            user = supabase_auth.create_user(
                 email=data.email,
                 password=data.password,
                 display_name=data.name
             )
-            firebase_auth.set_custom_user_claims(user.uid, claims_for_account(data.role.value, False))
+            supabase_auth.set_custom_user_claims(user.uid, claims_for_account(data.role.value, False))
 
             profile_data = {
                 'id': user.uid,
@@ -64,7 +64,7 @@ class AuthService:
 
     def get_user_profile(self, uid: str):
         if not db:
-            raise ServiceUnavailableException("Firestore is not configured")
+            raise ServiceUnavailableException("Supabase is not configured")
         faculty_doc = db.collection('faculty').document(uid).get()
         student_doc = db.collection('students').document(uid).get()
         if faculty_doc.exists:
@@ -80,8 +80,8 @@ class AuthService:
 
     def update_user_role(self, uid: str, role: UserRole):
         try:
-            if not firebase_auth or not db:
-                raise ServiceUnavailableException("Firebase authentication is not configured")
+            if not supabase_auth or not db:
+                raise ServiceUnavailableException("Supabase authentication is not configured")
             profile = self.get_user_profile(uid)
             is_student = profile.get('role') == UserRole.STUDENT.value
             if is_student != (role == UserRole.STUDENT):
@@ -92,7 +92,7 @@ class AuthService:
                 'updatedAt': get_timestamp(),
             })
             approved = profile.get('status') == 'approved' and profile.get('isApproved') is True
-            firebase_auth.set_custom_user_claims(uid, claims_for_account(role.value, approved))
+            supabase_auth.set_custom_user_claims(uid, claims_for_account(role.value, approved))
             return {"message": "Role updated successfully"}
         except LuminaException:
             raise

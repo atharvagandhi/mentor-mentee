@@ -1,5 +1,5 @@
 import { getUserProfile, updateUserProfileData } from '../auth.js';
-import { db } from '../firebase-init.js';
+import { db } from '../supabase-client.js';
 import { doc, getDoc, setDoc } from '/js/data-client.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from '../utils.js';
@@ -18,7 +18,7 @@ export async function openProfileModal() {
   modalContainer?.();
   document.getElementById('global-faculty-profile-modal')?.remove();
 
-  // Fetch freshest data from Firestore
+  // Fetch freshest data from Supabase
   let profile = { ...user };
   try {
     const coll = (user.role || 'STUDENT').toUpperCase() === 'STUDENT' ? 'students' : 'faculty';

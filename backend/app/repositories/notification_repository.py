@@ -1,4 +1,4 @@
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.supabase.query import FieldFilter
 from app.repositories.base_repository import BaseRepository
 
 
@@ -16,7 +16,7 @@ class NotificationRepository(BaseRepository):
         self.update(notification_id, {'isRead': True})
 
     def mark_all_read(self, user_id: str):
-        from app.firebase.client import db
+        from app.supabase.client import db
         query = self.collection_ref.where(filter=FieldFilter('userId', '==', user_id)).where(
             filter=FieldFilter('isRead', '==', False)
         )

@@ -1,4 +1,4 @@
-import { supabase } from './firebase-init.js';
+import { supabase } from './supabase-client.js';
 import { API_BASE_URL } from './config.js';
 export function ref(storage, path) { return { path }; }
 export async function uploadBytes(reference, file) {

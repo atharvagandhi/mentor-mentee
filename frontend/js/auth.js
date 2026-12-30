@@ -1,5 +1,5 @@
 import { API_BASE_URL } from './config.js';
-import { auth } from './firebase-init.js';
+import { auth } from './supabase-client.js';
 
 let cachedUserProfile = null, profileFetchPromise = null;
 const listeners = new Set();

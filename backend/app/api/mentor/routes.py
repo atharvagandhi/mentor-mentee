@@ -10,11 +10,11 @@ from app.schemas.action_item import ActionItemCreateRequest
 from app.repositories.action_item_repository import ActionItemRepository
 from app.repositories.issue_repository import IssueRepository
 from app.repositories.student_repository import StudentRepository
-from app.firebase.client import firebase_auth
+from app.supabase.client import supabase_auth
 from app.core.role_claims import claims_for_account
 from app.core.exceptions import NotFoundException, ForbiddenException, BadRequestException
 from app.utils.helpers import get_timestamp
-from app.firebase.client import db
+from app.supabase.client import db
 
 router = APIRouter(prefix="/mentor", tags=["Mentor"])
 
@@ -145,10 +145,10 @@ def approve_student(student_id: str, user=Depends(get_mentor_user)):
         raise NotFoundException("Student account not found")
     if user["uid"] not in {student.get("mentorId"), student.get("secondaryMentorId")}:
         raise ForbiddenException("You can only approve students assigned to you")
-    if not firebase_auth:
-        raise BadRequestException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise BadRequestException("Supabase authentication is not configured")
 
     updated_at = get_timestamp()
     student_repo.update(student_id, {"status": "approved", "isApproved": True, "updatedAt": updated_at})
-    firebase_auth.set_custom_user_claims(student_id, claims_for_account(UserRole.STUDENT.value, True))
+    supabase_auth.set_custom_user_claims(student_id, claims_for_account(UserRole.STUDENT.value, True))
     return {**student, "status": "approved", "isApproved": True, "updatedAt": updated_at}

@@ -4,7 +4,7 @@ import { createHeader } from '/js/components/header.js';
 import { showToast } from '/js/components/toast.js';
 import { showModal } from '/js/components/modal.js';
 import { IssueService, NotificationService } from '/js/services.js';
-import { db } from '/js/firebase-init.js';
+import { db } from '/js/supabase-client.js';
 import { collection, query, where, getDocs } from '/js/data-client.js';
 import { escapeHtml } from '/js/utils.js';
 

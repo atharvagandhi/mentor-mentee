@@ -36,7 +36,7 @@ export async function render(container) {
   `;
 
   try {
-    // Load all data from Firestore directly with fallbacks
+    // Load all data from Supabase directly with fallbacks
     const [profile, meetings, issues, tasks, bookletCompletionPct] = await Promise.all([
       StudentService.getFresh(user.id).catch(e => { console.warn('StudentService.get fallback:', e); return null; }),
       MeetingService.getByStudent(user.id).catch(e => { console.warn('MeetingService fallback:', e); return []; }),

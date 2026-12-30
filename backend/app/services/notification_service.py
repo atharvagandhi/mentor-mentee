@@ -22,7 +22,7 @@ class NotificationService:
     def create_notification_once(self, user_id: str, notif_type: str, title: str, message: str,
                                  related_id: str, notification_id: str):
         """Atomically create an idempotent notification without resetting read state."""
-        from google.api_core.exceptions import AlreadyExists
+        from psycopg.errors import UniqueViolation as AlreadyExists
         notification = {
             'userId': user_id, 'type': notif_type, 'title': title, 'message': message,
             'relatedId': related_id, 'isRead': False, 'createdAt': get_timestamp(),

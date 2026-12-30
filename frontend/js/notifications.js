@@ -1,4 +1,4 @@
-import { db } from '/js/firebase-init.js';
+import { db } from '/js/supabase-client.js';
 import { collection, query, where, limit, orderBy, onSnapshot } from '/js/data-client.js';
 import { getCurrentUser, getUserProfile } from '/js/auth.js';
 import { NotificationService } from '/js/services.js';

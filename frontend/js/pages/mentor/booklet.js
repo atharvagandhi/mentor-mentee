@@ -5,7 +5,7 @@
 // Mentor � Mentee Booklet View
 // Comprehensive student profile, academic semester history, and mentoring timeline.
 import { getUserProfile } from '../../auth.js';
-import { db } from '../../firebase-init.js';
+import { db } from '../../supabase-client.js';
 import { doc, getDoc, setDoc } from '/js/data-client.js';
 import { showToast } from '../../components/toast.js';
 import { createSidebar } from '../../components/sidebar.js';

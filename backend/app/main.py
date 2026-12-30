@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.firebase.client import initialize_firebase
+from app.supabase.client import initialize_supabase
 from app.core.dependencies import get_current_user
 
 # Import routers
@@ -28,7 +28,7 @@ from app.api.ai.routes import router as ai_router
 from app.api.security.routes import router as security_router
 from app.api.profile.routes import router as profile_router
 from app.api.storage.routes import router as storage_router
-from google.api_core.exceptions import ResourceExhausted
+from psycopg.errors import InsufficientResources as ResourceExhausted
 from app.services.security_event_service import SecurityEventService
 
 
@@ -95,7 +95,7 @@ from app.websocket.signaling import router as websocket_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    initialize_firebase()
+    initialize_supabase()
     yield
 
 app = FastAPI(
@@ -114,13 +114,13 @@ async def request_body_too_large(_request: Request, _exc: RequestBodyTooLarge):
 
 
 @app.exception_handler(ResourceExhausted)
-async def firestore_quota_exceeded(_request: Request, _exc: ResourceExhausted):
+async def database_resource_exhausted(_request: Request, _exc: ResourceExhausted):
     return JSONResponse(
-        {"detail": "Database quota temporarily exceeded. Please wait for reset or upgrade your Firebase plan."},
+        {"detail": "Database quota temporarily exceeded. Please wait for reset or check Supabase connectivity."},
         status_code=503,
     )
 
-# Defense in depth: every REST route requires a verified, approved Firebase user,
+# Defense in depth: every REST route requires a verified, approved Supabase user,
 # even if a future endpoint is added without its own explicit dependency.
 api_routers = (
     auth_router,
@@ -142,7 +142,7 @@ api_routers = (
 for api_router in api_routers:
     if api_router is auth_router:
         # Auth routes carry their own dependencies; bootstrap-claims validates a
-        # Firebase ID token before granting the minimum migration claims.
+        # Supabase ID token before granting the minimum migration claims.
         app.include_router(api_router, prefix="/api")
     else:
         app.include_router(api_router, prefix="/api", dependencies=[Depends(get_current_user)])

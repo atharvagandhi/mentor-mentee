@@ -7,12 +7,6 @@ class Settings(BaseSettings):
     SUPABASE_DB_URL: str = ''
     SUPABASE_MIGRATION_DB_URL: str = ''
     SUPABASE_PUBLISHABLE_KEY: str = ''
-    FIREBASE_CREDENTIALS_PATH: str = 'serviceAccountKey.json'
-    FIREBASE_CREDENTIALS_JSON: str = ''
-    FIREBASE_PROJECT_ID: str = ''
-    # Set this in the backend environment. Never ship the Identity Toolkit key
-    # as a backend source-code default.
-    FIREBASE_WEB_API_KEY: str = ''
     SESSION_COOKIE_NAME: str = 'lumina_session'
     SESSION_COOKIE_SECURE: bool = True
     LEGACY_SUPER_ADMIN_EMAIL: str = ''
@@ -22,13 +16,7 @@ class Settings(BaseSettings):
     SMTP_USER: str = ''
     SMTP_PASSWORD: str = ''
 
-    # Google Drive Recording Storage Configuration
-    GOOGLE_DRIVE_FOLDER_ID: str = ''
-    GOOGLE_DRIVE_API_KEY: str = ''
-    GOOGLE_SERVICE_ACCOUNT_JSON: str = ''
-    GOOGLE_SERVICE_ACCOUNT_PATH: str = ''
-    # Optional private Supabase Storage backend for meeting recordings.
-    RECORDING_STORAGE_PROVIDER: str = 'google_drive'
+    RECORDING_STORAGE_PROVIDER: str = 'supabase'
     SUPABASE_URL: str = ''
     SUPABASE_SECRET_KEY: str = ''
     SUPABASE_STORAGE_BUCKET: str = 'meeting-recordings'

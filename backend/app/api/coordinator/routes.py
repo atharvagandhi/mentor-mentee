@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from app.core.dependencies import require_role
 from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
 from app.core.role_claims import claims_for_account
-from app.firebase.client import firebase_auth
+from app.supabase.client import supabase_auth
 from app.models.enums import UserRole
 from app.repositories.base_repository import BaseRepository
 from app.repositories.department_repository import DepartmentRepository
@@ -86,8 +86,8 @@ def create_class(data: dict, user=Depends(_coordinator)):
 
 @router.post("/users")
 def create_department_user(data: dict, user=Depends(_coordinator)):
-    if not firebase_auth:
-        raise BadRequestException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise BadRequestException("Supabase authentication is not configured")
     role = str(data.get("role") or "").strip().upper()
     if role not in {"STUDENT", "FACULTY", "MENTOR"}:
         raise BadRequestException("Coordinators can create students, faculty, and mentors")
@@ -131,7 +131,7 @@ def create_department_user(data: dict, user=Depends(_coordinator)):
         if (student_repo.query(filters=[("enrollmentNumberNormalized", "==", enrollment.casefold())])
                 or student_repo.query(filters=[("enrollmentNumber", "==", enrollment)])):
             raise BadRequestException("Enrollment number is already registered")
-    created = firebase_auth.create_user(email=email, password=password, display_name=name)
+    created = supabase_auth.create_user(email=email, password=password, display_name=name)
     profile = {"id": created.uid, "email": email, "name": name, "role": role,
                "department": placement.get("department"), "departmentId": placement.get("departmentId"),
                "schoolId": placement.get("schoolId"), "schoolName": placement.get("schoolName"),
@@ -154,7 +154,7 @@ def create_department_user(data: dict, user=Depends(_coordinator)):
                         "maxStudents": int(data.get("maxStudents") or 20), "assignedStudentCount": 0})
     repository = StudentRepository() if role == "STUDENT" else FacultyRepository()
     repository.create(profile, doc_id=created.uid)
-    firebase_auth.set_custom_user_claims(created.uid, claims_for_account(role, True))
+    supabase_auth.set_custom_user_claims(created.uid, claims_for_account(role, True))
     if role in {"FACULTY", "MENTOR"}:
         try:
             AllocationService().auto_allocate(_scope(user))

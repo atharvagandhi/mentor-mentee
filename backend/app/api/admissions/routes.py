@@ -7,19 +7,19 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.supabase.query import FieldFilter
 
 from app.core.dependencies import get_current_user, require_role
 from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
 from app.core.role_claims import claims_for_account
-from app.firebase.client import firebase_auth
+from app.supabase.client import supabase_auth
 from app.models.enums import UserRole
 from app.repositories.student_repository import StudentRepository
 from app.utils.helpers import get_timestamp
 from app.services.institution_service import resolve_academic_placement
 from app.services.allocation_service import AllocationService
-from app.firebase.client import db
-from app.supabase import documents as admin_firestore
+from app.supabase.client import db
+from app.supabase import documents as document_store
 
 router = APIRouter(prefix="/admissions", tags=["Admissions"])
 logger = logging.getLogger(__name__)
@@ -306,7 +306,7 @@ def update_student_fees(student_id: str, data: dict, user=Depends(get_current_us
     payment_ref = db.collection("student_fee_payments").document(payment_id)
     now = get_timestamp()
 
-    @admin_firestore.transactional
+    @document_store.transactional
     def save_finance(transaction):
         current_snapshot = finance_ref.get(transaction=transaction)
         current = current_snapshot.to_dict() or {}
@@ -694,8 +694,8 @@ def admit_student(data: dict, user=Depends(require_role(UserRole.SECTION_HEAD)))
     """Provision an admitted student account for the Admission Cell."""
     if user.get("department") != "Admission Cell":
         raise ForbiddenException("Only the Admission Cell can import admitted student records")
-    if not firebase_auth:
-        raise BadRequestException("Firebase authentication is not configured")
+    if not supabase_auth:
+        raise BadRequestException("Supabase authentication is not configured")
 
     name = str(data.get("name") or "").strip()
     email = str(data.get("email") or "").strip().lower()
@@ -744,7 +744,7 @@ def admit_student(data: dict, user=Depends(require_role(UserRole.SECTION_HEAD)))
 
     created = None
     try:
-        created = firebase_auth.create_user(email=email, password=password, display_name=name)
+        created = supabase_auth.create_user(email=email, password=password, display_name=name)
         profile = {
             "id": created.uid,
             "name": name,
@@ -796,7 +796,7 @@ def admit_student(data: dict, user=Depends(require_role(UserRole.SECTION_HEAD)))
             "updatedAt": get_timestamp(),
         }
         students.create(profile, doc_id=created.uid)
-        firebase_auth.set_custom_user_claims(created.uid, claims_for_account(UserRole.STUDENT.value, True))
+        supabase_auth.set_custom_user_claims(created.uid, claims_for_account(UserRole.STUDENT.value, True))
         try:
             AllocationService().allocate_student(created.uid)
         except Exception:
@@ -809,7 +809,7 @@ def admit_student(data: dict, user=Depends(require_role(UserRole.SECTION_HEAD)))
             except Exception:
                 pass
             try:
-                firebase_auth.delete_user(created.uid)
+                supabase_auth.delete_user(created.uid)
             except Exception:
                 pass
         if "already exists" in str(error).lower() or "email already" in str(error).lower():

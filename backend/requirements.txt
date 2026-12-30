@@ -1,6 +1,5 @@
 fastapi
 uvicorn[standard]
-firebase-admin==7.7.0
 pydantic
 pydantic-settings
 python-dotenv==1.2.2

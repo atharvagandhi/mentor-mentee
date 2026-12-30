@@ -36,7 +36,7 @@ export async function render(container) {
 
   try {
     const { collection, getDocs } = await import('/js/data-client.js');
-    const { db } = await import('/js/firebase-init.js');
+    const { db } = await import('/js/supabase-client.js');
     const { BookletService } = await import('/js/services.js');
 
     const [students, faculty, depts, issues, bookletSnap, feeRecords] = await Promise.all([

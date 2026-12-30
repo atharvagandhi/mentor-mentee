@@ -1,6 +1,6 @@
 from uuid import uuid4
 from fastapi import WebSocket, APIRouter, WebSocketDisconnect
-from app.firebase.client import firebase_auth, db
+from app.supabase.client import supabase_auth, db
 from app.config import settings
 from app.core.role_claims import claims_for_account
 
@@ -65,14 +65,14 @@ async def signaling_endpoint(websocket: WebSocket, meeting_id: str):
             return
 
         session_cookie = websocket.cookies.get(settings.SESSION_COOKIE_NAME)
-        if not session_cookie or not firebase_auth or not db:
+        if not session_cookie or not supabase_auth or not db:
             await websocket.close(code=4401, reason="Authentication required")
             return
 
         try:
             # WebSocket credentials use the HttpOnly session cookie so bearer
             # tokens do not appear in URLs, proxy logs, or browser history.
-            authenticated_user = firebase_auth.verify_session_cookie(session_cookie, check_revoked=True)
+            authenticated_user = supabase_auth.verify_session_cookie(session_cookie, check_revoked=True)
         except Exception:
             await websocket.close(code=4401, reason="Invalid authentication credentials")
             return

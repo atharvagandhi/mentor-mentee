@@ -259,7 +259,7 @@ export async function render(container) {
 
               // ── Notify the target authority ────────────────────────────────
               try {
-                const { db: firestoreDb } = await import('/js/firebase-init.js');
+                const { db: documentDb } = await import('/js/supabase-client.js');
                 const { collection: col, query: fsQuery, where: fsWhere, getDocs: fsGetDocs } =
                   await import('/js/data-client.js');
 
@@ -268,7 +268,7 @@ export async function render(container) {
                 if (escalateTarget === 'HOD') {
                   // Find the HOD for the mentor's department
                   const hodSnap = await fsGetDocs(fsQuery(
-                    col(firestoreDb, 'faculty'),
+                    col(documentDb, 'faculty'),
                     fsWhere('role', '==', 'HOD'),
                     fsWhere('department', '==', user.department || issue?.department || '')
                   ));
@@ -276,7 +276,7 @@ export async function render(container) {
                 } else {
                   // escalateTarget is the section name — find the Section Head for that section
                   const shSnap = await fsGetDocs(fsQuery(
-                    col(firestoreDb, 'faculty'),
+                    col(documentDb, 'faculty'),
                     fsWhere('role', '==', 'SECTION_HEAD'),
                     fsWhere('department', '==', escalateTarget)
                   ));
@@ -449,7 +449,7 @@ export async function render(container) {
       // ── If sent to Section Head or HOD, notify them ─────────────────────
       if (targetAuth !== 'MENTOR') {
         try {
-          const { db: firestoreDb } = await import('/js/firebase-init.js');
+          const { db: documentDb } = await import('/js/supabase-client.js');
           const { collection: col, query: fsQuery, where: fsWhere, getDocs: fsGetDocs } =
             await import('/js/data-client.js');
 
@@ -457,14 +457,14 @@ export async function render(container) {
 
           if (targetAuth === 'HOD') {
             const hodSnap = await fsGetDocs(fsQuery(
-              col(firestoreDb, 'faculty'),
+              col(documentDb, 'faculty'),
               fsWhere('role', '==', 'HOD'),
               fsWhere('department', '==', user.department || issueData.department || '')
             ));
             if (!hodSnap.empty) recipientId = hodSnap.docs[0].data().id || hodSnap.docs[0].id;
           } else {
             const shSnap = await fsGetDocs(fsQuery(
-              col(firestoreDb, 'faculty'),
+              col(documentDb, 'faculty'),
               fsWhere('role', '==', 'SECTION_HEAD'),
               fsWhere('department', '==', targetAuth)
             ));
