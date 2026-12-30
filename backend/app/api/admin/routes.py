@@ -53,13 +53,13 @@ def create_user(data: dict, user=Depends(get_admin_user)):
     if not firebase_auth:
         raise BadRequestException("Firebase authentication is not configured")
     role = str(data.get("role", "")).upper()
-    if role not in {"STUDENT", "FACULTY", "MENTOR", "HOD", "SECTION_HEAD", "DEAN", "ADMIN"}:
+    if role not in {"STUDENT", "FACULTY", "MENTOR", "HOD", "DEPARTMENT_COORDINATOR", "SECTION_HEAD", "DEAN", "ADMIN"}:
         raise BadRequestException("Invalid role")
     email = str(data.get("email", "")).strip().lower()
     password = str(data.get("password", ""))
     if not email or len(password) < 6:
         raise BadRequestException("A valid email and password of at least 6 characters are required")
-    placement = resolve_academic_placement(data) if role in {"STUDENT", "FACULTY", "MENTOR", "HOD"} else {}
+    placement = resolve_academic_placement(data) if role in {"STUDENT", "FACULTY", "MENTOR", "HOD", "DEPARTMENT_COORDINATOR"} else {}
     faculty_repo = FacultyRepository()
     if role == "STUDENT" and data.get("mentorId"):
         mentor = faculty_repo.get_by_id(str(data.get("mentorId")))
@@ -167,7 +167,7 @@ def update_user(user_id: str, data: dict, user=Depends(get_admin_user)):
                 raise BadRequestException("Reassign this teacher's students before changing them to a non-mentor role")
     next_role = str(updates.get("role", (existing_student or existing_faculty).get("role", ""))).upper()
     if ("department" in updates or "departmentId" in updates or "schoolId" in updates or "classId" in updates) and str(existing_student.get("role") if existing_student else existing_faculty.get("role", "")).upper() in {
-        "STUDENT", "FACULTY", "MENTOR", "HOD"
+        "STUDENT", "FACULTY", "MENTOR", "HOD", "DEPARTMENT_COORDINATOR"
     }:
         existing_profile = existing_student or existing_faculty
         placement = resolve_academic_placement({**existing_profile, **updates})

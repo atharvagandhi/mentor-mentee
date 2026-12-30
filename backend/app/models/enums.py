@@ -7,6 +7,7 @@ class UserRole(str, Enum):
     MENTOR = "MENTOR"
     SECTION_HEAD = "SECTION_HEAD"
     HOD = "HOD"
+    DEPARTMENT_COORDINATOR = "DEPARTMENT_COORDINATOR"
     DEAN = "DEAN"
     ADMIN = "ADMIN"
 

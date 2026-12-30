@@ -18,7 +18,7 @@ service cloud.firestore {
         && request.auth.token.platform_approved == true
         && exists(/databases/$(database)/documents/faculty/$(request.auth.uid))
         && get(/databases/$(database)/documents/faculty/$(request.auth.uid)).data.role
-          in ['FACULTY', 'MENTOR', 'HOD', 'DEAN', 'SECTION_HEAD', 'ADMIN']
+          in ['FACULTY', 'MENTOR', 'HOD', 'DEPARTMENT_COORDINATOR', 'DEAN', 'SECTION_HEAD', 'ADMIN']
         && request.auth.token.role == get(/databases/$(database)/documents/faculty/$(request.auth.uid)).data.role
         && get(/databases/$(database)/documents/faculty/$(request.auth.uid)).data.status == 'approved'
         && get(/databases/$(database)/documents/faculty/$(request.auth.uid)).data.isApproved == true;

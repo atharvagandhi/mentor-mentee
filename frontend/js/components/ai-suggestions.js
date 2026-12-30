@@ -1,4 +1,4 @@
-/** Curated Lumina Copilot actions. Exactly 60 prompts across all roles. */
+/** Curated Lumina Copilot actions for each platform role. */
 const STUDENT = [
   ['ph-calendar-check', 'Make an attendance recovery plan from my recorded attendance and remaining classes.'],
   ['ph-chat-circle-dots', 'Help me write a respectful message to my mentor about my attendance.'],
@@ -51,6 +51,13 @@ const HOD = [
   ['ph-arrows-clockwise', 'Suggest a fair way to review mentor follow-up workload across the department.']
 ];
 
+const DEPARTMENT_COORDINATOR = [
+  ['ph-users-three', 'Create a checklist for onboarding students and mentors into my department.'],
+  ['ph-arrows-left-right', 'Suggest a fair mentor allocation plan using the department roster and mentor capacities I provide.'],
+  ['ph-buildings', 'Draft a class register cleanup checklist for department records.'],
+  ['ph-chart-bar', 'Summarize student, mentor, and allocation counts from the department figures I provide.']
+];
+
 const DEAN = [
   ['ph-buildings', 'Draft an institutional attendance support strategy focused on early, respectful outreach.'],
   ['ph-chart-line-up', 'Suggest institution-wide indicators for attendance support and recovery outcomes.'],
@@ -82,6 +89,7 @@ const ROLE_PROMPTS = {
   FACULTY: MENTOR,
   MENTOR,
   HOD,
+  DEPARTMENT_COORDINATOR,
   DEAN,
   SECTION_HEAD,
   ADMIN
@@ -92,5 +100,5 @@ export function getAISuggestions(role) {
   return ROLE_PROMPTS[normalized] || STUDENT;
 }
 
-export const AI_SUGGESTION_COUNT = Object.values({ STUDENT, MENTOR, HOD, DEAN, SECTION_HEAD, ADMIN })
+export const AI_SUGGESTION_COUNT = Object.values({ STUDENT, MENTOR, HOD, DEPARTMENT_COORDINATOR, DEAN, SECTION_HEAD, ADMIN })
   .reduce((sum, prompts) => sum + prompts.length, 0);

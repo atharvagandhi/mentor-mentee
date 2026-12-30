@@ -31,6 +31,7 @@ const routes = {
   '/mentor/reports': './pages/mentor/reports.js',
   '/mentor/booklet': './pages/mentor/booklet.js',
   '/hod/dashboard': './pages/hod/dashboard.js',
+  '/coordinator/dashboard': './pages/coordinator/dashboard.js',
   '/hod/management': './pages/hod/management.js',
   '/hod/allocation': './pages/admin/allocation.js',
   '/hod/directory': './pages/admin/users.js',
@@ -70,6 +71,7 @@ function getRoleDashboardPath(role) {
     case 'FACULTY':
     case 'MENTOR': return '/mentor/dashboard';
     case 'HOD':      return '/hod/dashboard';
+    case 'DEPARTMENT_COORDINATOR': return '/coordinator/dashboard';
     case 'DEAN':     return '/dean/dashboard';
     case 'SECTION':
     case 'SECTION_HEAD': return '/section/dashboard';
@@ -234,6 +236,7 @@ async function handleRoute() {
       if (path.startsWith('/mentor') && path !== '/mentor/booklet' && !['FACULTY', 'MENTOR'].includes(role)) return navigateTo(getRoleDashboardPath(role));
       if (path === '/mentor/booklet' && !['FACULTY', 'MENTOR', 'HOD', 'DEAN', 'ADMIN'].includes(role)) return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/hod') && role !== 'HOD') return navigateTo(getRoleDashboardPath(role));
+      if (path.startsWith('/coordinator') && role !== 'DEPARTMENT_COORDINATOR') return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/dean') && role !== 'DEAN') return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/section') && role !== 'SECTION_HEAD' && !(path === '/section/exams' && role === 'ADMIN')) return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/admin') && role !== 'ADMIN') return navigateTo(getRoleDashboardPath(role));
@@ -275,7 +278,7 @@ async function handleRoute() {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const cacheBuster = attempt > 1 ? `&_retry=${Date.now()}` : '';
-        const moduleVersion = 29;
+        const moduleVersion = 30;
         module = await import(`${modulePath}?v=${moduleVersion}${cacheBuster}`);
         break;
       } catch (err) {

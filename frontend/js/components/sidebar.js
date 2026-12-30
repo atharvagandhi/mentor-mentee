@@ -38,6 +38,11 @@ export function createSidebar(role, activePath, context = '') {
       { path: '/hod/reports', label: t('nav.reports', 'Mentor Reports'), icon: '<i class="ph ph-chart-bar"></i>' },
       { path: '#profile-modal', label: t('nav.profile', 'My Profile'), icon: '<i class="ph ph-user"></i>' }
     ];
+  } else if (roleUpper === 'DEPARTMENT_COORDINATOR') {
+    navItems = [
+      { path: '/coordinator/dashboard', label: 'Department Operations', icon: '<i class="ph ph-buildings"></i>' },
+      { path: '#profile-modal', label: t('nav.profile', 'My Profile'), icon: '<i class="ph ph-user"></i>' }
+    ];
   } else if (roleUpper === 'DEAN') {
     navItems = [
       { path: '/dean/dashboard', label: t('nav.dashboard', 'Dashboard'), icon: '<i class="ph ph-squares-four"></i>' },

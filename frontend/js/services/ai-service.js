@@ -78,6 +78,11 @@ Focus Areas: 1-on-1 meeting agendas, constructive booklet review feedback, mente
 Focus Areas: Departmental mentorship compliance, faculty allocation insights, and student risk intervention memos.`;
         break;
 
+      case 'DEPARTMENT_COORDINATOR':
+        rolePersona = `Role: Lumina Department Operations Advisor for ${name} (${dept}).
+Focus Areas: Department roster quality, class setup, mentor onboarding, and fair mentor-student allocation.`;
+        break;
+
       case 'DEAN':
         rolePersona = `Role: Lumina Institutional Executive Advisor for Dean ${name}.
 Focus Areas: University-wide mentorship health, cross-departmental compliance, and high-level escalation governance.`;

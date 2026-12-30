@@ -121,7 +121,7 @@ function hasCurrentAccountClaims(claims, knownRole) {
   if (!role || claims?.role !== role || claims.platform_approved !== true ||
       Number(claims.platform_claim_version) !== PLATFORM_CLAIM_VERSION) return false;
   if (role === 'ADMIN') return claims.admin === true;
-  if (['DEAN', 'HOD', 'SECTION_HEAD', 'MENTOR'].includes(role)) {
+  if (['DEAN', 'HOD', 'DEPARTMENT_COORDINATOR', 'SECTION_HEAD', 'MENTOR'].includes(role)) {
     return claims.platform_role === role;
   }
   return true;
