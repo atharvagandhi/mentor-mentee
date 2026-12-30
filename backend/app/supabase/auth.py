@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import httpx
 
 from app.config import settings
+from app.core.exceptions import BadRequestException, ServiceUnavailableException
 
 
 class SupabaseAuth:
@@ -17,6 +18,21 @@ class SupabaseAuth:
         response = httpx.request(method, settings.SUPABASE_URL.rstrip("/") + "/auth/v1/" + path,
                                  headers=headers, json=data, timeout=20)
         if not response.is_success:
+            # Translate known account creation errors without exposing upstream bodies.
+            if admin and method == "POST" and path == "admin/users" and response.status_code in (400, 422):
+                try:
+                    code = response.json().get("code") or response.json().get("error_code")
+                except (ValueError, AttributeError):
+                    code = None
+                if code in {"email_exists", "user_already_exists", "identity_already_exists"}:
+                    raise BadRequestException("Email already registered")
+                if code in {"weak_password", "password_too_short"}:
+                    raise BadRequestException("Password does not meet Supabase password requirements")
+                if code in {"email_address_invalid", "validation_failed"}:
+                    raise BadRequestException("Supabase rejected the account details. Check the email and password.")
+                raise BadRequestException("Supabase rejected the account details. Check the email and password.")
+            if response.status_code >= 500 or response.status_code == 429:
+                raise ServiceUnavailableException("Supabase Auth is temporarily unavailable. Please retry later.")
             # Do not expose upstream response bodies, which can contain credentials.
             raise RuntimeError("Supabase Auth request failed (" + str(response.status_code) + ")")
         return response.json() if response.content else {}
