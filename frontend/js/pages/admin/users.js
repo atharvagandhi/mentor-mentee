@@ -1126,21 +1126,23 @@ export async function render(container) {
     const { AdminService } = await import('/js/services.js');
     const existingEmailsInDb = new Set(allUsers.map(u => (u.email || '').toLowerCase().trim()).filter(Boolean));
 
-    for (let i = 0; i < validRows.length; i++) {
+    let nextIndex = 0;
+    let processed = 0;
+    const classPreparations = new Map();
+    async function processRows() {
+    while (nextIndex < validRows.length) {
+      const i = nextIndex++;
       const row = validRows[i];
       const targetRole = selectedBulkRole === 'AUTO' ? row.role : selectedBulkRole;
       const cleanEmail = (row.email || '').toLowerCase().trim();
 
       // Update + repaint BEFORE doing heavy work so user sees progress immediately
-      updateProgress(i, total, successCount, duplicateCount, failCount, cleanEmail);
-      await frame(); // give browser a repaint frame
-
       if (existingEmailsInDb.has(cleanEmail)) {
         duplicateCount++;
-        updateProgress(i + 1, total, successCount, duplicateCount, failCount, cleanEmail);
-        await frame();
+        updateProgress(++processed, total, successCount, duplicateCount, failCount, cleanEmail);
         continue;
       }
+      existingEmailsInDb.add(cleanEmail);
 
       try {
         let deptVal = (row.department || '').trim();
@@ -1171,11 +1173,17 @@ export async function render(container) {
         // Auto-create class if it doesn't exist yet for this department
         if (classVal && deptVal) {
           try {
-            const { ClassService } = await import('/js/services.js');
-            const existingClasses = await ClassService.getByDepartment(deptVal);
-            if (!existingClasses.some(c => (c.className || '').toLowerCase() === classVal.toLowerCase())) {
-              await ClassService.create({ department: deptVal, className: classVal });
+            const key = JSON.stringify([deptVal.toLowerCase(), classVal.toLowerCase()]);
+            if (!classPreparations.has(key)) {
+              classPreparations.set(key, (async () => {
+                const { ClassService } = await import('/js/services.js');
+                const existingClasses = await ClassService.getByDepartment(deptVal);
+                if (!existingClasses.some(c => (c.className || '').toLowerCase() === classVal.toLowerCase())) {
+                  await ClassService.create({ department: deptVal, className: classVal });
+                }
+              })());
             }
+            await classPreparations.get(key);
           } catch (cErr) {
             console.warn('Auto class creation warning during import:', cErr);
           }
@@ -1194,9 +1202,10 @@ export async function render(container) {
       }
 
       // Update after the call resolves
-      updateProgress(i + 1, total, successCount, duplicateCount, failCount, '');
-      await frame();
+      updateProgress(++processed, total, successCount, duplicateCount, failCount, cleanEmail);
     }
+    }
+    await Promise.all(Array.from({ length: Math.min(10, total) }, () => processRows()));
 
     // Final state: show 100%
     updateProgress(total, total, successCount, duplicateCount, failCount, '');
