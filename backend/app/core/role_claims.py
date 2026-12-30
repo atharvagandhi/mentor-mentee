@@ -2,7 +2,7 @@
 
 VALID_ROLES = frozenset({
     "STUDENT", "FACULTY", "MENTOR",
-    "SECTION_HEAD", "HOD", "DEPARTMENT_COORDINATOR", "DEAN", "ADMIN",
+    "SECTION_HEAD", "HOD", "DEPARTMENT_COORDINATOR", "SUB_ADMIN", "DEAN", "ADMIN",
 })
 SELF_SERVICE_ROLES = frozenset({"STUDENT"})
 PLATFORM_CLAIM_VERSION = 2
@@ -13,7 +13,7 @@ def claims_for_role(role: str) -> dict:
     claims = {"role": normalized}
     if normalized == "ADMIN":
         claims["admin"] = True
-    elif normalized in {"DEAN", "HOD", "DEPARTMENT_COORDINATOR", "SECTION_HEAD", "MENTOR"}:
+    elif normalized in {"DEAN", "HOD", "DEPARTMENT_COORDINATOR", "SUB_ADMIN", "SECTION_HEAD", "MENTOR"}:
         claims["platform_role"] = normalized
     return claims
 

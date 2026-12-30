@@ -14,7 +14,7 @@ import { api } from '/js/api.js';
 
 /** Returns a coloured role badge HTML string for display in user tables. */
 function roleBadge(r) {
-  const cls = {STUDENT:'badge-info',FACULTY:'badge-accent',MENTOR:'badge-accent',DEPARTMENT_COORDINATOR:'badge-warning',HOD:'badge-warning',DEAN:'badge-danger',ADMIN:'badge-muted'}[r]||'badge-muted';
+  const cls = {STUDENT:'badge-info',FACULTY:'badge-accent',MENTOR:'badge-accent',DEPARTMENT_COORDINATOR:'badge-warning',SUB_ADMIN:'badge-warning',HOD:'badge-warning',DEAN:'badge-danger',ADMIN:'badge-muted'}[r]||'badge-muted';
   return `<span class="badge ${cls}">${r}</span>`;
 }
 
@@ -33,7 +33,7 @@ export async function render(container) {
                 <svg width="16" height="16" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
                 <input type="text" id="user-search" placeholder="Search by name or email...">
               </div>
-              ${['ALL','STUDENT','FACULTY','MENTOR','DEPARTMENT_COORDINATOR','HOD','DEAN','SECTION_HEAD','ADMIN'].map((r,i) =>
+              ${['ALL','STUDENT','FACULTY','MENTOR','DEPARTMENT_COORDINATOR','SUB_ADMIN','HOD','DEAN','SECTION_HEAD','ADMIN'].map((r,i) =>
                 `<button class="btn btn-sm ${i===0?'btn-primary':'btn-secondary'} role-f" data-r="${r}">${r}</button>`
               ).join('')}
             </div>
@@ -265,6 +265,7 @@ export async function render(container) {
                   <option value="MENTOR">Mentor</option>
                   <option value="HOD">HOD</option>
                   <option value="DEPARTMENT_COORDINATOR">Department Coordinator</option>
+                  <option value="SUB_ADMIN">Sub Admin</option>
                   <option value="DEAN">Dean</option>
                   <option value="SECTION_HEAD">Section Head</option>
                   <option value="ADMIN">Admin</option>
@@ -642,7 +643,7 @@ export async function render(container) {
     mentorSel.disabled  = true;
     deptSel.value       = '';
 
-    if (val === 'DEAN' || val === 'ADMIN') {
+    if (val === 'DEAN' || val === 'ADMIN' || val === 'SUB_ADMIN') {
       deptGroup.style.display = 'none';
       stuFields.style.display = 'none';
       deptSel.required        = false;
@@ -693,10 +694,10 @@ export async function render(container) {
         name:       document.getElementById('new-user-name').value.trim(),
         email:      emailInput,
         password:   document.getElementById('new-user-password').value,
-        department: (role === 'DEAN' || role === 'ADMIN') ? null : (selectedAcademicDepartment?.name || deptSel.value || null),
-        departmentId: (role === 'DEAN' || role === 'ADMIN') ? null : (selectedAcademicDepartment?.id || null),
-        schoolId: (role === 'DEAN' || role === 'ADMIN') ? null : (selectedAcademicDepartment?.schoolId || null),
-        schoolName: (role === 'DEAN' || role === 'ADMIN') ? null : (selectedAcademicDepartment?.schoolName || allSchools.find(school => school.id === selectedAcademicDepartment?.schoolId)?.name || null)
+        department: (role === 'DEAN' || role === 'ADMIN' || role === 'SUB_ADMIN') ? null : (selectedAcademicDepartment?.name || deptSel.value || null),
+        departmentId: (role === 'DEAN' || role === 'ADMIN' || role === 'SUB_ADMIN') ? null : (selectedAcademicDepartment?.id || null),
+        schoolId: (role === 'DEAN' || role === 'ADMIN' || role === 'SUB_ADMIN') ? null : (selectedAcademicDepartment?.schoolId || null),
+        schoolName: (role === 'DEAN' || role === 'ADMIN' || role === 'SUB_ADMIN') ? null : (selectedAcademicDepartment?.schoolName || allSchools.find(school => school.id === selectedAcademicDepartment?.schoolId)?.name || null)
       };
       if (role === 'STUDENT') {
         const selectedClass = selectedDepartmentClasses.find(item => item.id === classSel.value);

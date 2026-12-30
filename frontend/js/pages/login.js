@@ -162,6 +162,7 @@ export async function render(container) {
         MENTOR:  '/mentor/dashboard',
         HOD:     '/hod/dashboard',
         DEPARTMENT_COORDINATOR: '/coordinator/dashboard',
+        SUB_ADMIN: '/subadmin/dashboard',
         DEAN:    '/dean/dashboard',
         SECTION_HEAD: '/section/dashboard',
         ADMIN:   '/admin/dashboard'

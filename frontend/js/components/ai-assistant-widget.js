@@ -3,8 +3,8 @@
  * Interactive, role-aware floating assistant widget for all authenticated users.
  */
 
-import { AIService } from '/js/services/ai-service.js';
-import { getAISuggestions } from '/js/components/ai-suggestions.js';
+import { AIService } from '/js/services/ai-service.js?v=2';
+import { getAISuggestions } from '/js/components/ai-suggestions.js?v=2';
 import { getUserProfile } from '/js/auth.js';
 import { showToast } from '/js/components/toast.js';
 import { confirmVoiceAction } from '/js/components/voice-dialog.js';

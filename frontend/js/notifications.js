@@ -68,6 +68,7 @@ function getIconForType(type) {
         case 'MEETING_APPROVED': return 'ph-calendar-check';
         case 'MEETING_REQUESTED': return 'ph-calendar-plus';
         case 'MEETING_REJECTED': return 'ph-calendar-x';
+        case 'MONTHLY_MEETING_SHORTFALL': return 'ph-calendar-x';
         case 'ISSUE_ESCALATED': return 'ph-warning-circle';
         default: return 'ph-bell';
     }

@@ -41,6 +41,34 @@ function now() {
   return new Date().toISOString();
 }
 
+function addWorkingHours(value, hours = 8) {
+  // Use fixed UTC+05:30 arithmetic so the deadline is always calculated in India time.
+  let cursor = new Date(new Date(value).getTime() + 330 * 60 * 1000);
+  if (Number.isNaN(cursor.getTime())) return null;
+  const nextWorkday = () => {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    while (cursor.getUTCDay() === 0 || cursor.getUTCDay() === 6) cursor.setUTCDate(cursor.getUTCDate() + 1);
+    cursor.setUTCHours(9, 0, 0, 0);
+  };
+  while (cursor.getUTCDay() === 0 || cursor.getUTCDay() === 6) nextWorkday();
+  if (cursor.getUTCHours() < 9) cursor.setUTCHours(9, 0, 0, 0);
+  else if (cursor.getUTCHours() >= 17) nextWorkday();
+  let remaining = hours;
+  while (remaining > 0) {
+    const end = new Date(cursor);
+    end.setUTCHours(17, 0, 0, 0);
+    const available = Math.max(0, (end - cursor) / 3600000);
+    if (remaining <= available) {
+      cursor = new Date(cursor.getTime() + remaining * 3600000);
+      remaining = 0;
+    } else {
+      remaining -= available;
+      nextWorkday();
+    }
+  }
+  return new Date(cursor.getTime() - 330 * 60 * 1000).toISOString();
+}
+
 function normalizeOrgValue(value) {
   return String(value || '').trim().toLocaleLowerCase();
 }
@@ -731,14 +759,21 @@ export const MeetingService = {
   },
 
   async update(id, data) {
-    await updateDoc(doc(db, 'meetings', id), { ...data, updatedAt: now() });
+    const updates = { ...data, updatedAt: now() };
+    if (String(updates.status || '').toUpperCase() === 'COMPLETED') {
+      updates.endedAt = updates.endedAt || now();
+      updates.followUpDueAt = updates.followUpDueAt || addWorkingHours(updates.endedAt, 8);
+    }
+    await updateDoc(doc(db, 'meetings', id), updates);
   },
 
   async addNotes(id, notes) {
+    const endedAt = now();
     await updateDoc(doc(db, 'meetings', id), {
       notes,
       status: 'COMPLETED',
-      endedAt: now(),
+      endedAt,
+      followUpDueAt: addWorkingHours(endedAt, 8),
       updatedAt: now()
     });
   },
@@ -994,10 +1029,12 @@ export const MeetingService = {
       checkedAgendaItems
     };
 
+    const endedAt = now();
     await updateDoc(doc(db, 'meetings', meetingId), {
       notes: notesObj,
       status: 'COMPLETED',
-      endedAt: now(),
+      endedAt,
+      followUpDueAt: addWorkingHours(endedAt, 8),
       updatedAt: now()
     });
 
@@ -1192,6 +1229,7 @@ export const IssueService = {
       status: 'RESOLVED', 
       resolution, 
       actionTaken: resolution,
+      resolvedAt: now(),
       updatedAt: now() 
     };
     if (resolvedByRole) updateData.resolvedByRole = resolvedByRole;
@@ -2210,9 +2248,11 @@ export const WebIssueService = {
   },
 
   async updateStatus(issueId, newStatus) {
+    const timestamp = new Date().toISOString();
     await updateDoc(doc(db, 'web_issues', issueId), {
       status: newStatus,
-      updatedAt: new Date().toISOString()
+      updatedAt: timestamp,
+      resolvedAt: newStatus === 'RESOLVED' ? timestamp : null
     });
   },
 

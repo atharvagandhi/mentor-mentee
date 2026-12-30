@@ -1,3 +1,5 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends
 from app.core.dependencies import get_current_user, require_role
 from app.models.enums import UserRole
@@ -15,6 +17,7 @@ from app.utils.helpers import get_timestamp
 from app.services.issue_service import IssueService
 from app.schemas.issue import IssueEscalateRequest
 from app.services.allocation_service import AllocationService
+from app.services.meeting_service import MeetingService
 import logging
 
 router = APIRouter(prefix="/hod", tags=["HOD"])
@@ -209,7 +212,62 @@ def unassign_student(student_id: str, data: dict = None, user=Depends(get_hod_us
 
 @router.get("/dashboard")
 def get_dashboard(user = Depends(get_hod_user), report_service: ReportService = Depends()):
-    return report_service.get_dashboard_stats(UserRole.HOD.value, user['uid'], _department_scope(user))
+    report = report_service.get_dashboard_stats(UserRole.HOD.value, user['uid'], _department_scope(user))
+    department_id = str(user.get("departmentId") or "").strip()
+    if not department_id:
+        report["monthlyMeetingTarget"] = {"monthlyMinimum": 0, "error": "Department is not configured"}
+        return report
+    service = MeetingService()
+    settings_ref = service.meeting_repo.db.collection("settings").document(f"meeting_targets_{department_id}")
+    settings_doc = settings_ref.get()
+    target_data = settings_doc.to_dict() or {} if settings_doc.exists else {}
+    period = datetime.now(ZoneInfo("Asia/Kolkata")).date().replace(day=1)
+    if period.month == 1:
+        previous_year, previous_month = period.year - 1, 12
+    else:
+        previous_year, previous_month = period.year, period.month - 1
+    now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    # Allow three calendar days for late entry of prior-month meetings before
+    # issuing the fixed, idempotent shortfall notification to the HOD.
+    if now.day > 3 and int(target_data.get("monthlyMinimum") or 0) > 0:
+        service.check_monthly_target_shortfalls(department_id, previous_year, previous_month)
+    report["monthlyMeetingTarget"] = {
+        "monthlyMinimum": int(target_data.get("monthlyMinimum") or 0),
+        "departmentId": department_id,
+        "updatedAt": target_data.get("updatedAt"),
+        "previousPeriod": f"{previous_year:04d}-{previous_month:02d}",
+    }
+    return report
+
+
+@router.put("/meeting-target")
+def update_meeting_target(data: dict, user=Depends(get_hod_user)):
+    department_id = str(user.get("departmentId") or "").strip()
+    if not department_id:
+        raise BadRequestException("Your HOD account needs a configured department before setting meeting targets")
+    try:
+        monthly_minimum = int(data.get("monthlyMinimum"))
+    except (TypeError, ValueError):
+        raise BadRequestException("Enter a whole number for the monthly meeting target")
+    if monthly_minimum < 0 or monthly_minimum > 100:
+        raise BadRequestException("Monthly meeting target must be between 0 and 100")
+    ref = MeetingService().meeting_repo.db.collection("settings").document(f"meeting_targets_{department_id}")
+    ref.set({"monthlyMinimum": monthly_minimum, "departmentId": department_id,
+             "department": user.get("department"), "updatedBy": user.get("uid"),
+             "updatedAt": get_timestamp()}, merge=True)
+    return {"monthlyMinimum": monthly_minimum, "departmentId": department_id}
+
+
+@router.get("/meeting-target")
+def get_meeting_target(user=Depends(get_hod_user)):
+    department_id = str(user.get("departmentId") or "").strip()
+    if not department_id:
+        return {"monthlyMinimum": 0, "departmentId": None}
+    ref = MeetingService().meeting_repo.db.collection("settings").document(f"meeting_targets_{department_id}")
+    snapshot = ref.get()
+    data = snapshot.to_dict() or {} if snapshot.exists else {}
+    return {"monthlyMinimum": int(data.get("monthlyMinimum") or 0), "departmentId": department_id,
+            "updatedAt": data.get("updatedAt")}
 
 @router.get("/risk-students")
 def get_risk_students(user = Depends(get_hod_user), risk_service: RiskService = Depends()):

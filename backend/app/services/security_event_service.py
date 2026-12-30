@@ -39,8 +39,9 @@ class SecurityEventService:
 
         is_page_view = getattr(request.state, "audit_event_type", None) == "portal_page_view"
         suspicious_status = int(status_code) in {401, 403, 404, 429, 500}
+        event_type = getattr(request.state, "audit_event_type", None)
         event = {
-            "eventType": "portal_page_view" if is_page_view else "suspicious_access" if suspicious_status else "api_access",
+            "eventType": event_type if event_type == "active_heartbeat" else "portal_page_view" if is_page_view else "suspicious_access" if suspicious_status else "api_access",
             "createdAt": datetime.now(timezone.utc).isoformat(),
             "actorId": cls._clean_text(actor.get("uid"), 128) or None,
             "actorName": cls._clean_text(actor.get("name"), 120) or None,
@@ -120,3 +121,20 @@ class SecurityEventService:
         except Exception as error:
             logger.exception("Could not read security events")
             raise ServiceUnavailableException("Security logs are temporarily unavailable") from error
+
+    @classmethod
+    def events_since(cls, cutoff: datetime, limit: int = 50000) -> list[dict]:
+        if not db:
+            raise ServiceUnavailableException("Security log storage is not configured")
+        try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            from google.cloud.firestore_v1 import Query
+
+            cutoff_text = cutoff.astimezone(timezone.utc).isoformat()
+            documents = db.collection(cls.COLLECTION).where(
+                filter=FieldFilter("createdAt", ">=", cutoff_text)
+            ).order_by("createdAt", direction=Query.DESCENDING).limit(limit).stream()
+            return [{"id": document.id, **document.to_dict()} for document in documents]
+        except Exception as error:
+            logger.exception("Could not read usage events")
+            raise ServiceUnavailableException("Usage analytics are temporarily unavailable") from error

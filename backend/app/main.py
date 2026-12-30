@@ -20,6 +20,7 @@ from app.api.hod.routes import router as hod_router
 from app.api.dean.routes import router as dean_router
 from app.api.admin.routes import router as admin_router
 from app.api.coordinator.routes import router as coordinator_router
+from app.api.subadmin.routes import router as subadmin_router
 from app.api.admissions.routes import router as admissions_router
 from app.api.meetings.routes import router as meetings_router
 from app.api.notifications.routes import router as notifications_router
@@ -128,6 +129,7 @@ api_routers = (
     dean_router,
     admin_router,
     coordinator_router,
+    subadmin_router,
     admissions_router,
     meetings_router,
     notifications_router,

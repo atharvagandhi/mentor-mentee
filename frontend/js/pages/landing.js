@@ -8,6 +8,7 @@ const roleDashboardPath = role => {
     case 'MENTOR': return '/mentor/dashboard';
     case 'HOD': return '/hod/dashboard';
     case 'DEPARTMENT_COORDINATOR': return '/coordinator/dashboard';
+    case 'SUB_ADMIN': return '/subadmin/dashboard';
     case 'DEAN': return '/dean/dashboard';
     case 'SECTION':
     case 'SECTION_HEAD': return '/section/dashboard';

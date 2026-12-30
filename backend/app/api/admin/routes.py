@@ -53,7 +53,7 @@ def create_user(data: dict, user=Depends(get_admin_user)):
     if not firebase_auth:
         raise BadRequestException("Firebase authentication is not configured")
     role = str(data.get("role", "")).upper()
-    if role not in {"STUDENT", "FACULTY", "MENTOR", "HOD", "DEPARTMENT_COORDINATOR", "SECTION_HEAD", "DEAN", "ADMIN"}:
+    if role not in {"STUDENT", "FACULTY", "MENTOR", "HOD", "DEPARTMENT_COORDINATOR", "SUB_ADMIN", "SECTION_HEAD", "DEAN", "ADMIN"}:
         raise BadRequestException("Invalid role")
     email = str(data.get("email", "")).strip().lower()
     password = str(data.get("password", ""))

@@ -19,6 +19,21 @@ class NotificationService:
         }
         return self.notification_repo.create(notif_data, doc_id=notification_id)
 
+    def create_notification_once(self, user_id: str, notif_type: str, title: str, message: str,
+                                 related_id: str, notification_id: str):
+        """Atomically create an idempotent notification without resetting read state."""
+        from google.api_core.exceptions import AlreadyExists
+        notification = {
+            'userId': user_id, 'type': notif_type, 'title': title, 'message': message,
+            'relatedId': related_id, 'isRead': False, 'createdAt': get_timestamp(),
+            'repeat_notification': 345600, 'show_notification': get_timestamp(),
+        }
+        try:
+            self.notification_repo.collection_ref.document(notification_id).create(notification)
+            return notification_id
+        except AlreadyExists:
+            return notification_id
+
     def get_notifications(self, user_id: str, unread_only: bool = False):
         return self.notification_repo.get_by_user(user_id, unread_only)
 

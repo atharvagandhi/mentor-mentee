@@ -11,6 +11,7 @@ import { parseImportFile, isRowObjectEmpty } from '/js/excel-import.js';
 import { exportMentorStudentReport, exportSingleMentorReport } from '/js/report-export.js';
 import { getAttendanceStatus, AttendanceInterventionService } from '/js/services/academic-service.js';
 import { confirmVoiceAction } from '/js/components/voice-dialog.js';
+import { api } from '/js/api.js';
 
 function riskBadge(r) {
   const cls = {HIGH:'badge-danger',MEDIUM:'badge-warning',LOW:'badge-success'}[r]||'badge-muted';
@@ -274,7 +275,10 @@ export async function render(container) {
   try {
     const dept = user.department;
     const deptScope = departmentScope(user);
-    const data = await StatsService.getDeptStats(deptScope);
+    const [data, meetingTarget] = await Promise.all([
+      StatsService.getDeptStats(deptScope),
+      api.get('/hod/meeting-target').catch(() => ({ monthlyMinimum: 0 }))
+    ]);
     const { 
       totalStudents = 0, 
       totalMentors = 0, 
@@ -299,6 +303,15 @@ const highRiskList = (students || [])
     const learnerCounts = cohortAnalysis.learnerCounts;
     const classCohorts = buildDepartmentCohorts(students);
     const completedMeetings = meetings.filter(meeting => String(meeting.status || '').toUpperCase() === 'COMPLETED').length;
+    const monthlyMinimum = Number(meetingTarget.monthlyMinimum || 0);
+    const currentMonthKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+    const monthMeetingCounts = new Map();
+    meetings.forEach(meeting => {
+      const ended = meeting.endedAt || meeting.completedAt;
+      if (String(meeting.status || '').toUpperCase() !== 'COMPLETED' || !ended || String(ended).slice(0, 7) !== currentMonthKey) return;
+      const mentorId = String(meeting.mentorId || '');
+      monthMeetingCounts.set(mentorId, (monthMeetingCounts.get(mentorId) || 0) + 1);
+    });
     const pendingMeetings = meetings.filter(meeting => String(meeting.status || '').toUpperCase() === 'REQUESTED').length;
     const activeMeetings = meetings.filter(meeting => ['APPROVED', 'SCHEDULED', 'ONGOING', 'IN_PROGRESS'].includes(String(meeting.status || '').toUpperCase())).length;
     const interventionMeetingStudentIds = new Set(meetings.filter(meeting => meeting.attendanceIntervention === true && ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ONGOING', 'IN_PROGRESS'].includes(String(meeting.status || '').toUpperCase())).map(meeting => meeting.studentId));
@@ -405,6 +418,18 @@ const highRiskList = (students || [])
         <p style="font-size:.78rem;color:var(--text-secondary);margin:0 0 10px;">${frWithOpenMeeting} of ${frStudents.length} current FR students have an open support meeting.</p>
         ${meetings.length ? `<div style="display:grid;grid-template-columns:repeat(6,minmax(36px,1fr));gap:10px;align-items:end;height:100px;padding:4px;">${monthKeys.map(month => { const count = departmentMeetingsByMonth.get(month.key) || 0; const height = count ? Math.max(8, Math.round(count / maxDepartmentMeetings * 72)) : 3; return `<div title="${month.label}: ${count} requests" style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px;"><span style="font-size:.7rem;color:var(--text-secondary);">${count}</span><div style="width:min(100%,40px);height:${height}px;background:var(--accent);border-radius:5px 5px 2px 2px;"></div><span style="font-size:.68rem;color:var(--text-muted);">${month.label}</span></div>`; }).join('')}</div>` : '<p style="margin:0;color:var(--text-muted);font-size:.8rem;">No department meeting records yet.</p>'}
       </div>
+
+      <section class="card" style="padding:20px;margin-bottom:24px;border-left:4px solid var(--accent);">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;">
+          <div><h3 style="margin:0;">Monthly mentor meeting requirement</h3><p style="margin:5px 0 0;color:var(--text-muted);font-size:.82rem;">Set the required number of completed meetings per active mentor. When a month closes below target, the HOD receives one notification per mentor with the shortfall.</p></div>
+          <form id="hod-monthly-meeting-target-form" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
+            <label class="form-group" style="margin:0;min-width:190px;">Meetings per month<input class="form-input" type="number" name="monthlyMinimum" min="0" max="100" step="1" value="${monthlyMinimum}" required></label>
+            <button class="btn btn-primary" type="submit">Save requirement</button>
+          </form>
+        </div>
+        <div class="alert alert-info" style="margin:12px 0 0;font-size:.8rem;">Current month: ${escapeHtml(currentMonthKey)}. Counts include completed meetings by their recorded end date; cancelled, requested, and scheduled meetings do not count. A target of 0 disables shortfall notifications. Prior-month notifications are checked after the 3rd calendar day to allow late entry.</div>
+        ${monthlyMinimum > 0 ? `<div style="overflow:auto;margin-top:14px;"><table class="data-table"><thead><tr><th>Mentor</th><th>Completed this month</th><th>Required</th><th>Remaining</th><th>Status</th></tr></thead><tbody>${mentorStats.map(mentor => { const done = monthMeetingCounts.get(String(mentor.id)) || 0; const remaining = Math.max(0, monthlyMinimum - done); return `<tr><td>${escapeHtml(mentor.name || mentor.email || 'Mentor')}</td><td>${done}</td><td>${monthlyMinimum}</td><td>${remaining}</td><td><span class="badge ${remaining ? 'badge-warning' : 'badge-success'}">${remaining ? 'In progress' : 'Met'}</span></td></tr>`; }).join('') || '<tr><td colspan="5">No active mentors in this department.</td></tr>'}</tbody></table></div>` : ''}
+      </section>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
         <!-- Severe Issues (In Place of High Risk) -->
@@ -646,6 +671,26 @@ const highRiskList = (students || [])
 
     
     // --- Raise Issue & Escalations Listeners ---
+    container.querySelector('#hod-monthly-meeting-target-form')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector('button[type="submit"]');
+      const monthlyMinimum = Number(form.elements.monthlyMinimum.value);
+      if (!Number.isInteger(monthlyMinimum) || monthlyMinimum < 0 || monthlyMinimum > 100) {
+        showToast('Enter a whole number between 0 and 100.', 'error');
+        return;
+      }
+      button.disabled = true;
+      try {
+        await api.put('/hod/meeting-target', { monthlyMinimum });
+        showToast('Monthly meeting requirement saved.', 'success');
+        await render(container);
+      } catch (error) {
+        showToast(error.message || 'Could not save monthly meeting requirement.', 'error');
+        button.disabled = false;
+      }
+    });
+
     container.querySelector('#btn-hod-raise-issue')?.addEventListener('click', () => {
       openRaiseIssueModal(user, dept, students, () => render(container));
     });

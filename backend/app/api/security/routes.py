@@ -22,3 +22,10 @@ def log_portal_page_view(
     # connection metadata after the response is generated.
     request.state.audit_event_type = "portal_page_view"
     request.state.audit_page = data.path
+
+
+@router.post("/usage-heartbeat", status_code=204)
+def log_usage_heartbeat(request: Request, _user=Depends(get_current_user)):
+    """Record one foreground minute after recent user activity."""
+    request.state.audit_event_type = "active_heartbeat"
+    request.state.audit_page = "foreground-active-minute"

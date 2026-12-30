@@ -1000,6 +1000,7 @@ class VoiceAssistant {
       SECTION_HEAD: [
         ['/section/dashboard', 'dashboard', ['home', 'admissions']], ['/section/escalations', 'escalations', ['issues']], ['#profile-modal', 'profile', ['my profile'], 'profile-modal']
       ],
+      SUB_ADMIN: [['/subadmin/dashboard', 'operations overview', ['system logs', 'web issues', 'follow-up report']]],
       ADMIN: [
         ['/admin/dashboard', 'dashboard', ['home']], ['/admin/marks', 'marks', ['results']], ['/admin/attendance', 'attendance'], ['/admin/compliance', 'compliance', ['booklet compliance']],
         ['/admin/users', 'users', ['directory']], ['/admin/departments', 'departments', ['classes', 'organization']], ['/admin/allocation', 'allocation', ['mentor allocation']],

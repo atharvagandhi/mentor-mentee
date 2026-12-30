@@ -43,6 +43,11 @@ export function createSidebar(role, activePath, context = '') {
       { path: '/coordinator/dashboard', label: 'Department Operations', icon: '<i class="ph ph-buildings"></i>' },
       { path: '#profile-modal', label: t('nav.profile', 'My Profile'), icon: '<i class="ph ph-user"></i>' }
     ];
+  } else if (roleUpper === 'SUB_ADMIN') {
+    navItems = [
+      { path: '/subadmin/dashboard', label: 'Operations Overview', icon: '<i class="ph ph-chart-line-up"></i>' },
+      { path: '#profile-modal', label: t('nav.profile', 'My Profile'), icon: '<i class="ph ph-user"></i>' }
+    ];
   } else if (roleUpper === 'DEAN') {
     navItems = [
       { path: '/dean/dashboard', label: t('nav.dashboard', 'Dashboard'), icon: '<i class="ph ph-squares-four"></i>' },
@@ -135,7 +140,7 @@ document.body.addEventListener('click', async (e) => {
   if (aiCopilotItem) {
     e.preventDefault();
     try {
-      const { aiAssistantWidget } = await import('/js/components/ai-assistant-widget.js?v=24');
+      const { aiAssistantWidget } = await import('/js/components/ai-assistant-widget.js?v=25');
       aiAssistantWidget.toggleWindow(true);
     } catch (err) {
       console.error('Failed to open AI Copilot:', err);

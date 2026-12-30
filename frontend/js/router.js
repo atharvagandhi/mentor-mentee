@@ -32,6 +32,7 @@ const routes = {
   '/mentor/booklet': './pages/mentor/booklet.js',
   '/hod/dashboard': './pages/hod/dashboard.js',
   '/coordinator/dashboard': './pages/coordinator/dashboard.js',
+  '/subadmin/dashboard': './pages/subadmin/dashboard.js',
   '/hod/management': './pages/hod/management.js',
   '/hod/allocation': './pages/admin/allocation.js',
   '/hod/directory': './pages/admin/users.js',
@@ -72,6 +73,7 @@ function getRoleDashboardPath(role) {
     case 'MENTOR': return '/mentor/dashboard';
     case 'HOD':      return '/hod/dashboard';
     case 'DEPARTMENT_COORDINATOR': return '/coordinator/dashboard';
+    case 'SUB_ADMIN': return '/subadmin/dashboard';
     case 'DEAN':     return '/dean/dashboard';
     case 'SECTION':
     case 'SECTION_HEAD': return '/section/dashboard';
@@ -96,7 +98,7 @@ let voiceAssistantModulePromise = null;
 
 function startAIAssistant() {
   if (!aiAssistantModulePromise) {
-    aiAssistantModulePromise = import('./components/ai-assistant-widget.js?v=24')
+    aiAssistantModulePromise = import('./components/ai-assistant-widget.js?v=25')
       .then(module => {
         aiAssistantWidget = module.aiAssistantWidget;
         return module;
@@ -196,6 +198,7 @@ async function handleRoute() {
       initNotificationListener();
       authEnhancementsStarted = true;
     }
+    import('./usage-tracker.js').then(module => module.startUsageTracking()).catch(() => {});
 
     // Strict Role Route Protection
     const role = String(profile.role).toUpperCase();
@@ -237,6 +240,7 @@ async function handleRoute() {
       if (path === '/mentor/booklet' && !['FACULTY', 'MENTOR', 'HOD', 'DEAN', 'ADMIN'].includes(role)) return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/hod') && role !== 'HOD') return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/coordinator') && role !== 'DEPARTMENT_COORDINATOR') return navigateTo(getRoleDashboardPath(role));
+      if (path.startsWith('/subadmin') && role !== 'SUB_ADMIN') return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/dean') && role !== 'DEAN') return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/section') && role !== 'SECTION_HEAD' && !(path === '/section/exams' && role === 'ADMIN')) return navigateTo(getRoleDashboardPath(role));
       if (path.startsWith('/admin') && role !== 'ADMIN') return navigateTo(getRoleDashboardPath(role));
@@ -278,7 +282,7 @@ async function handleRoute() {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const cacheBuster = attempt > 1 ? `&_retry=${Date.now()}` : '';
-        const moduleVersion = 30;
+        const moduleVersion = 32;
         module = await import(`${modulePath}?v=${moduleVersion}${cacheBuster}`);
         break;
       } catch (err) {
@@ -352,6 +356,7 @@ let isInitialLoad = true;
 onAuthChange((user) => {
     if (!user) {
         stopNotificationListener();
+        import('./usage-tracker.js').then(module => module.stopUsageTracking()).catch(() => {});
         aiAssistantWidget?.unmount();
         authEnhancementsStarted = false;
     }

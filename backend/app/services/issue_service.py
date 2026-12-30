@@ -52,6 +52,7 @@ class IssueService:
         self.issue_repo.update(issue_id, {
             'status': IssueStatus.RESOLVED.value,
             'resolution': resolution,
+            'resolvedAt': get_timestamp(),
             'updatedAt': get_timestamp()
         })
         issue = self.issue_repo.get_by_id(issue_id)

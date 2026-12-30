@@ -672,7 +672,8 @@ async def save_private_report(meeting_id: str, data: dict, user=Depends(get_curr
     elif private_ai_notes:
         private_update["aiNotes"] = private_ai_notes
     private_ref.set(private_update, merge=True)
-    meeting_update = {"hasAiNotes": bool(submitted_ai_notes or private_ai_notes), "updatedAt": saved_at}
+    meeting_update = {"hasAiNotes": bool(submitted_ai_notes or private_ai_notes), "updatedAt": saved_at,
+                      "followUpReportAt": meeting.get("followUpReportAt") or saved_at}
     if submitted_ai_notes is not None:
         current_notes = meeting.get("notes") if isinstance(meeting.get("notes"), dict) else {}
         safe_notes = {}
