@@ -40,6 +40,7 @@ function downloadTemplate(config, courseName, semester) {
 }
 
 export async function render(container) {
+  if (!container) throw new Error('The marks page could not find its content container. Please reload and try again.');
   const user = getUserProfile();
   const [students, config] = await Promise.all([
     StudentService.getByMentor(user.id, true).catch(() => []),
@@ -94,9 +95,11 @@ export async function render(container) {
   templateCourse?.addEventListener('change', () => {
     const course = (config.courses || []).find(item => item.name === templateCourse.value);
     const count = Number(course?.durationYears || 0) * 2;
-    templateSemester.innerHTML = count ? Array.from({ length: count }, (_, index) => `<option value="${index + 1}">Semester ${index + 1} · 6 months</option>`).join('') : '<option value="">No semester configured</option>';
-    templateSemester.disabled = !count;
-    templateButton.disabled = !count;
+    if (templateSemester) {
+      templateSemester.innerHTML = count ? Array.from({ length: count }, (_, index) => `<option value="${index + 1}">Semester ${index + 1} · 6 months</option>`).join('') : '<option value="">No semester configured</option>';
+      templateSemester.disabled = !count;
+    }
+    if (templateButton) templateButton.disabled = !count;
   });
   templateButton?.addEventListener('click', () => downloadTemplate(config, templateCourse.value, templateSemester.value));
 
@@ -105,22 +108,25 @@ export async function render(container) {
   const subjectRows = container.querySelector('#mentor-subject-rows');
   const addSubjectButton = container.querySelector('#mentor-add-subject');
   const renderSubjects = () => {
+    if (!subjectRows || !studentSelect || !semesterSelect) return;
     const student = activeStudents.find(item => item.id === studentSelect.value);
     const course = (config.courses || []).find(item => String(item.name || '').trim().toLowerCase() === String(student?.course || student?.program || '').trim().toLowerCase());
     const registered = course?.semesterSubjects?.[String(semesterSelect.value)] || [];
     if (registered.length) {
       subjectRows.innerHTML = registered.map(subject => `<div class="mentor-subject-row" style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;"><input class="form-input mentor-subject-name" value="${escapeHtml(subject)}" aria-label="Registered subject" readonly><input class="form-input mentor-subject-marks" type="number" min="0" max="100" step="0.01" aria-label="${escapeHtml(subject)} marks" placeholder="Marks"><input class="form-input mentor-subject-grade" aria-label="${escapeHtml(subject)} grade" placeholder="Grade"></div>`).join('');
-      addSubjectButton.hidden = true;
+      if (addSubjectButton) addSubjectButton.hidden = true;
     } else {
       subjectRows.innerHTML = '<div class="mentor-subject-row" style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;"><input class="form-input mentor-subject-name" aria-label="Subject name" placeholder="Subject"><input class="form-input mentor-subject-marks" type="number" min="0" max="100" step="0.01" aria-label="Marks" placeholder="Marks"><input class="form-input mentor-subject-grade" aria-label="Grade" placeholder="Grade"><button class="btn btn-secondary remove-mentor-subject" type="button" aria-label="Remove subject" disabled>×</button></div>';
-      addSubjectButton.hidden = false;
+      if (addSubjectButton) addSubjectButton.hidden = false;
     }
   };
   studentSelect?.addEventListener('change', () => {
     const student = activeStudents.find(item => item.id === studentSelect.value);
     const count = semesterCountForCourse(student, config.courses || []);
-    semesterSelect.innerHTML = count ? Array.from({ length: count }, (_, index) => `<option value="${index + 1}">Semester ${index + 1} · 6 months</option>`).join('') : '<option value="">No semesters configured</option>';
-    semesterSelect.disabled = !count;
+    if (semesterSelect) {
+      semesterSelect.innerHTML = count ? Array.from({ length: count }, (_, index) => `<option value="${index + 1}">Semester ${index + 1} · 6 months</option>`).join('') : '<option value="">No semesters configured</option>';
+      semesterSelect.disabled = !count;
+    }
     renderSubjects();
   });
   semesterSelect?.addEventListener('change', renderSubjects);
@@ -154,8 +160,10 @@ export async function render(container) {
       await api.post('/admissions/results/drafts', payload);
       showToast('Result draft submitted for review.', 'success');
       form.reset();
-      semesterSelect.innerHTML = '<option value="">Select student first…</option>';
-      semesterSelect.disabled = true;
+      if (semesterSelect) {
+        semesterSelect.innerHTML = '<option value="">Select student first…</option>';
+        semesterSelect.disabled = true;
+      }
       renderSubjects();
       container.querySelector('#mentor-result-year').value = config.activeAcademicYear || '';
     } catch (error) {
@@ -175,8 +183,10 @@ export async function render(container) {
       showToast('Marks published to the mentee’s academic record.', 'success');
       const form = container.querySelector('#mentor-single-result');
       form.reset();
-      semesterSelect.innerHTML = '<option value="">Select student first…</option>';
-      semesterSelect.disabled = true;
+      if (semesterSelect) {
+        semesterSelect.innerHTML = '<option value="">Select student first…</option>';
+        semesterSelect.disabled = true;
+      }
       renderSubjects();
       container.querySelector('#mentor-result-year').value = config.activeAcademicYear || '';
     } catch (error) {
@@ -251,11 +261,11 @@ export async function render(container) {
         return { ...row, student, error };
       });
       const ready = rows.filter(row => !row.error).length;
-      preview.innerHTML = `<p style="font-weight:700;margin:0 0 8px;">${ready} ready · ${rows.length - ready} need correction</p><div style="overflow:auto;max-height:340px;"><table class="data-table"><thead><tr><th>Student / Enrollment</th><th>Class</th><th>Exam</th><th>Semester</th><th>Subjects</th><th>Status</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.student?.name || row.enrollmentNumber)}<div style="font-size:.72rem;color:var(--text-muted);">${escapeHtml(row.enrollmentNumber)}</div></td><td>${escapeHtml(row.student?.className || row.student?.class || '—')} · ${escapeHtml(row.student?.course || row.student?.program || '—')} · ${escapeHtml(yearLabel(row.student?.year, row.student?.durationYears) || 'Year —')}</td><td>${escapeHtml(row.examName || '—')}<div style="font-size:.72rem;color:var(--text-muted);">${escapeHtml(row.academicYear || config.activeAcademicYear || 'Year required')}</div></td><td>${escapeHtml(row.semester)}</td><td>${row.subjects.map(subject => `${escapeHtml(subject.name || 'Subject')}: ${subject.marks ?? '—'} ${escapeHtml(subject.grade)}`).join('<br>') || `SGPA ${escapeHtml(row.sgpa || '—')}`}</td><td><span class="badge ${row.error ? 'badge-warning' : 'badge-success'}">${escapeHtml(row.error || 'Ready')}</span></td></tr>`).join('')}</tbody></table></div>`;
+      if (preview) preview.innerHTML = `<p style="font-weight:700;margin:0 0 8px;">${ready} ready · ${rows.length - ready} need correction</p><div style="overflow:auto;max-height:340px;"><table class="data-table"><thead><tr><th>Student / Enrollment</th><th>Class</th><th>Exam</th><th>Semester</th><th>Subjects</th><th>Status</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.student?.name || row.enrollmentNumber)}<div style="font-size:.72rem;color:var(--text-muted);">${escapeHtml(row.enrollmentNumber)}</div></td><td>${escapeHtml(row.student?.className || row.student?.class || '—')} · ${escapeHtml(row.student?.course || row.student?.program || '—')} · ${escapeHtml(yearLabel(row.student?.year, row.student?.durationYears) || 'Year —')}</td><td>${escapeHtml(row.examName || '—')}<div style="font-size:.72rem;color:var(--text-muted);">${escapeHtml(row.academicYear || config.activeAcademicYear || 'Year required')}</div></td><td>${escapeHtml(row.semester)}</td><td>${row.subjects.map(subject => `${escapeHtml(subject.name || 'Subject')}: ${subject.marks ?? '—'} ${escapeHtml(subject.grade)}`).join('<br>') || `SGPA ${escapeHtml(row.sgpa || '—')}`}</td><td><span class="badge ${row.error ? 'badge-warning' : 'badge-success'}">${escapeHtml(row.error || 'Ready')}</span></td></tr>`).join('')}</tbody></table></div>`;
       submitButton.disabled = ready === 0;
       publishButton.disabled = ready === 0;
     } catch (error) {
-      preview.innerHTML = `<p style="color:var(--danger);">${escapeHtml(error.message || 'Could not read file.')}</p>`;
+      if (preview) preview.innerHTML = `<p style="color:var(--danger);">${escapeHtml(error.message || 'Could not read file.')}</p>`;
       showToast(error.message || 'Could not read marks file.', 'error');
     }
   });
