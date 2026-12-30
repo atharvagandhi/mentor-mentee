@@ -1,6 +1,6 @@
 import { getUserProfile, updateUserProfileData } from '../auth.js';
 import { db } from '../firebase-init.js';
-import { doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import { doc, getDoc, setDoc } from '/js/data-client.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from '../utils.js';
 import { PhoneOtpController } from './phone-otp.js';

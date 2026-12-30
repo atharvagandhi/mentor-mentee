@@ -116,23 +116,7 @@ def _provision_claims(decoded: dict[str, Any]) -> dict[str, Any]:
     if not uid:
         raise UnauthorizedException("Invalid authentication credentials")
 
-    trusted_admin_email = settings.LEGACY_SUPER_ADMIN_EMAIL.strip().lower()
     profile_collection, _profile_doc, profile = _get_profile(uid, decoded.get('role'))
-    if trusted_admin_email and email == trusted_admin_email and decoded.get('email_verified') is True:
-        if profile_collection == 'faculty' and profile.get('role') not in (None, 'ADMIN'):
-            raise ForbiddenException("This administrator account has a conflicting staff profile")
-        profile = {
-            **(profile or {}), 'id': uid, 'email': email,
-            'name': (profile or {}).get('name') or decoded.get('name') or 'Administrator',
-            'role': 'ADMIN', 'status': 'approved', 'isApproved': True,
-            'updatedAt': get_timestamp(),
-        }
-        if not profile.get('createdAt'):
-            profile['createdAt'] = get_timestamp()
-        db.collection('faculty').document(uid).set(profile, merge=True)
-        firebase_auth.set_custom_user_claims(uid, claims_for_account('ADMIN', True))
-        return profile
-
     if not profile or profile_collection not in {'students', 'faculty'}:
         raise ForbiddenException("No platform account has been provisioned for this user")
     if profile.get('status') != 'approved' or profile.get('isApproved') is not True:
@@ -148,37 +132,26 @@ def _provision_claims(decoded: dict[str, Any]) -> dict[str, Any]:
 
 
 def _identity_request(action: str, payload: dict[str, Any]) -> dict[str, Any]:
-    if not settings.FIREBASE_WEB_API_KEY:
-        raise ServiceUnavailableException("Server authentication is not configured")
+    if not firebase_auth:
+        raise ServiceUnavailableException("Authentication is not configured")
     try:
-        response = httpx.post(
-            f"https://identitytoolkit.googleapis.com/v1/accounts:{action}?key={settings.FIREBASE_WEB_API_KEY}",
-            json=payload,
-            timeout=15,
-        )
-    except httpx.HTTPError:
-        raise ServiceUnavailableException("Authentication service is temporarily unavailable")
-    if response.status_code >= 400:
-        error = response.json().get('error', {}).get('message', 'Authentication failed')
+        if action == 'signInWithPassword':
+            return firebase_auth.sign_in(payload['email'], payload['password'])
+        if action == 'sendOobCode':
+            firebase_auth.recover(payload['email'])
+            return {}
+    except Exception:
         if action == 'signInWithPassword':
             raise UnauthorizedException("Invalid email or password")
-        if action == 'sendOobCode':
-            if error in {'EMAIL_NOT_FOUND', 'INVALID_EMAIL'}:
-                return {}
-            raise ServiceUnavailableException("Password reset is temporarily unavailable")
-        raise UnauthorizedException(error.replace('_', ' ').lower())
-    return response.json()
+        raise ServiceUnavailableException("Password reset is temporarily unavailable")
+    raise BadRequestException("Unsupported authentication operation")
 
 
 def _set_session(response: Response, id_token: str) -> None:
-    try:
-        session_cookie = firebase_auth.create_session_cookie(id_token, expires_in=timedelta(days=5))
-    except Exception:
-        raise ServiceUnavailableException("Unable to create a secure session")
     response.set_cookie(
         key=settings.SESSION_COOKIE_NAME,
-        value=session_cookie,
-        max_age=5 * 24 * 60 * 60,
+        value=id_token,
+        max_age=3600,
         httponly=True,
         secure=settings.SESSION_COOKIE_SECURE,
         samesite='none',
@@ -188,7 +161,7 @@ def _set_session(response: Response, id_token: str) -> None:
 
 @router.post('/login')
 def login_with_server_session(payload: dict[str, Any], response: Response, request: Request):
-    """Authenticate without ever sending the Firebase Web API key to a browser."""
+    """Authenticate with Supabase and issue the session cookie."""
     client_ip = request.client.host if request.client else "unknown"
     _auth_rate_limit(client_ip, "login_ip", maximum=10, seconds=60)
     if not firebase_auth or not db:
@@ -203,16 +176,10 @@ def login_with_server_session(payload: dict[str, Any], response: Response, reque
         'email': email, 'password': password, 'returnSecureToken': True,
     })
     try:
-        decoded = firebase_auth.verify_id_token(sign_in['idToken'], check_revoked=True, clock_skew_seconds=10)
+        decoded = firebase_auth.verify_id_token(sign_in['access_token'])
         profile = _provision_claims(decoded)
-        role = str(profile.get('role') or 'STUDENT').upper()
-        claims = claims_for_account(role, True)
-        custom_token_raw = firebase_auth.create_custom_token(decoded['uid'], claims)
-        custom_token = custom_token_raw.decode('utf-8') if isinstance(custom_token_raw, bytes) else str(custom_token_raw)
-        refreshed = _identity_request('signInWithCustomToken', {
-            'token': custom_token, 'returnSecureToken': True,
-        })
-        _set_session(response, refreshed['idToken'])
+        refreshed = firebase_auth.refresh(sign_in['refresh_token'])
+        _set_session(response, refreshed['access_token'])
     except (ForbiddenException, UnauthorizedException, ServiceUnavailableException):
         raise
     except ResourceExhausted:
@@ -221,7 +188,8 @@ def login_with_server_session(payload: dict[str, Any], response: Response, reque
     except Exception as exc:
         logger.exception("Login verification failed")
         raise UnauthorizedException("Unable to verify this account")
-    return {'profile': profile, 'customToken': custom_token}
+    return {'profile': profile, 'session': {
+        'access_token': refreshed['access_token'], 'refresh_token': refreshed['refresh_token']}}
 
 
 @router.post('/logout', status_code=204)
@@ -351,7 +319,7 @@ def register_account(payload: dict[str, Any], request: Request):
     user = None
     collection = 'students' if role == 'STUDENT' else 'faculty'
     try:
-        user = firebase_auth.create_user(email=email, password=password)
+        user = firebase_auth.create_user(email=email, password=password, email_confirm=True)
         profile = {
             'id': user.uid, 'email': email, 'name': str(profile_input['name']).strip(),
             'role': role, 'department': department,
@@ -401,79 +369,8 @@ def register_account(payload: dict[str, Any], request: Request):
 
 
 @router.post("/bootstrap-claims")
-def bootstrap_legacy_claims(response: Response, credentials: HTTPAuthorizationCredentials = Depends(token_security)):
-    """Migrate existing approved accounts to trusted Firebase custom claims.
-
-    This route is intentionally outside the normal approved-user dependency so an
-    authenticated legacy account can receive its server-verified claims once.
-    """
-    if not credentials:
-        raise UnauthorizedException("A Firebase sign-in is required")
-    if not firebase_auth or not db:
-        raise ServiceUnavailableException("Account migration is temporarily unavailable")
-
-    try:
-        decoded = firebase_auth.verify_id_token(credentials.credentials, check_revoked=True, clock_skew_seconds=10)
-    except Exception:
-        raise UnauthorizedException("Invalid authentication credentials")
-
-    uid = decoded.get('uid')
-    if not uid:
-        raise UnauthorizedException("Invalid authentication credentials")
-
-    email = str(decoded.get('email') or '').strip().lower()
-    trusted_admin_email = settings.LEGACY_SUPER_ADMIN_EMAIL.strip().lower()
-    profile_collection, profile_doc, profile = _get_profile(uid, decoded.get('role'))
-
-    # Preserve the repository's former root-admin account, but bind the exception
-    # to its verified Firebase email and provision the role only on the server.
-    trusted_admin = trusted_admin_email and email == trusted_admin_email and decoded.get('email_verified') is True
-    if trusted_admin:
-        if profile_collection == 'faculty' and profile.get('role') not in (None, 'ADMIN'):
-            raise ForbiddenException("This administrator account has a conflicting staff profile")
-        admin_profile = {
-            **(profile or {}),
-            'id': uid,
-            'email': email,
-            'name': (profile or {}).get('name') or decoded.get('name') or 'Administrator',
-            'role': 'ADMIN',
-            'status': 'approved',
-            'isApproved': True,
-            'updatedAt': get_timestamp(),
-        }
-        if not (profile or {}).get('createdAt'):
-            admin_profile['createdAt'] = get_timestamp()
-        db.collection('faculty').document(uid).set(admin_profile, merge=True)
-        profile = admin_profile
-        role = 'ADMIN'
-    else:
-        if not profile or profile_collection not in {'students', 'faculty'}:
-            raise ForbiddenException("No platform account has been provisioned for this user")
-        if profile.get('status') != 'approved' or profile.get('isApproved') is not True:
-            raise ForbiddenException("Your account is awaiting approval")
-
-        role = str(profile.get('role') or '').upper()
-        if role not in VALID_ROLES:
-            raise ForbiddenException("Your platform account does not have an assigned role")
-        if role not in SELF_SERVICE_ROLES and not role_claims_match(decoded, role):
-            raise ForbiddenException("A trusted administrator must provision this role before migration")
-
-        profile = {**profile, 'id': uid}
-
-    claims = claims_for_account(role, True)
-    firebase_auth.set_custom_user_claims(uid, claims)
-    custom_token_raw = firebase_auth.create_custom_token(uid, claims)
-    custom_token = custom_token_raw.decode('utf-8') if isinstance(custom_token_raw, bytes) else str(custom_token_raw)
-    # The browser exchanges this token through its already-configured Firebase
-    # client. Avoid a second server-side Identity Toolkit request during claim
-    # migration; it can fail independently of the verified account migration.
-    response.delete_cookie(
-        key=settings.SESSION_COOKIE_NAME,
-        path='/',
-        samesite='none',
-        secure=settings.SESSION_COOKIE_SECURE,
-    )
-    return {"status": "claims_updated", "profile": profile, "customToken": custom_token}
+def bootstrap_legacy_claims():
+    raise ForbiddenException("Legacy account migration is no longer available")
 
 @router.post("/verify-token")
 def verify_token(user = Depends(get_current_user)):
@@ -491,8 +388,16 @@ def get_me(user = Depends(get_current_user), auth_service: AuthService = Depends
             'name': user.get('name'),
             'department': user.get('department'),
         }
-    role = str(profile.get('role') or user.get('role') or 'STUDENT').upper()
-    claims = claims_for_account(role, True)
-    custom_token_raw = firebase_auth.create_custom_token(user['uid'], claims)
-    custom_token = custom_token_raw.decode('utf-8') if isinstance(custom_token_raw, bytes) else str(custom_token_raw)
-    return {**profile, 'customToken': custom_token}
+    return profile
+
+
+@router.post("/session")
+def refresh_session(response: Response, credentials: HTTPAuthorizationCredentials = Depends(token_security)):
+    if not credentials or not firebase_auth:
+        raise UnauthorizedException("Authentication required")
+    try:
+        firebase_auth.verify_id_token(credentials.credentials)
+    except Exception:
+        raise UnauthorizedException("Invalid authentication credentials")
+    _set_session(response, credentials.credentials)
+    return {"status": "updated"}

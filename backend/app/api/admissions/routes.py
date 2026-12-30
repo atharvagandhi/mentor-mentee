@@ -19,7 +19,7 @@ from app.utils.helpers import get_timestamp
 from app.services.institution_service import resolve_academic_placement
 from app.services.allocation_service import AllocationService
 from app.firebase.client import db
-from firebase_admin import firestore as admin_firestore
+from app.supabase import documents as admin_firestore
 
 router = APIRouter(prefix="/admissions", tags=["Admissions"])
 logger = logging.getLogger(__name__)

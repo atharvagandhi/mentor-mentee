@@ -14,13 +14,9 @@ services:
         value: "1"
       - key: CORS_ORIGINS
         value: https://mentormenteemitadt.netlify.app
-      - key: FIREBASE_CREDENTIALS_JSON
+      - key: SUPABASE_DB_URL
         sync: false
-      - key: FIREBASE_PROJECT_ID
-        sync: false
-      - key: FIREBASE_WEB_API_KEY
-        sync: false
-      - key: LEGACY_SUPER_ADMIN_EMAIL
+      - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
       - key: RECORDING_STORAGE_PROVIDER
         value: supabase

@@ -8,7 +8,7 @@ import { db } from '/js/firebase-init.js';
 import {
   collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, startAfter, serverTimestamp, onSnapshot, Timestamp, arrayUnion, writeBatch, increment, getCountFromServer
-} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+} from '/js/data-client.js';
 
 // ─── Cache Manager ─────────────────────────────────────────────────────────────
 import { CacheManager } from '/js/cache.js';

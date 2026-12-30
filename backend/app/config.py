@@ -3,6 +3,10 @@ from urllib.parse import urlparse
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
+    DATA_BACKEND: str = 'supabase'
+    SUPABASE_DB_URL: str = ''
+    SUPABASE_MIGRATION_DB_URL: str = ''
+    SUPABASE_PUBLISHABLE_KEY: str = ''
     FIREBASE_CREDENTIALS_PATH: str = 'serviceAccountKey.json'
     FIREBASE_CREDENTIALS_JSON: str = ''
     FIREBASE_PROJECT_ID: str = ''

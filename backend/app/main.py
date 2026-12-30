@@ -27,6 +27,7 @@ from app.api.notifications.routes import router as notifications_router
 from app.api.ai.routes import router as ai_router
 from app.api.security.routes import router as security_router
 from app.api.profile.routes import router as profile_router
+from app.api.storage.routes import router as storage_router
 from google.api_core.exceptions import ResourceExhausted
 from app.services.security_event_service import SecurityEventService
 
@@ -135,6 +136,7 @@ api_routers = (
     notifications_router,
     ai_router,
     profile_router,
+    storage_router,
     security_router,
 )
 for api_router in api_routers:

@@ -24,7 +24,7 @@ from app.utils.helpers import get_timestamp
 from app.config import settings
 from app.services.allocation_service import AllocationService
 from app.services.intervention_service import ensure_student_support_meeting, support_signals
-from firebase_admin import firestore as admin_firestore
+from app.supabase import documents as admin_firestore
 from uuid import uuid4
 import httpx
 

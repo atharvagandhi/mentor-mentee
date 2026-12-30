@@ -5,7 +5,7 @@ import { showToast } from '/js/components/toast.js';
 import { showModal } from '/js/components/modal.js';
 import { IssueService, NotificationService } from '/js/services.js';
 import { db } from '/js/firebase-init.js';
-import { collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import { collection, query, where, getDocs } from '/js/data-client.js';
 import { escapeHtml } from '/js/utils.js';
 
 function fmt(iso) { return iso ? new Date(iso).toLocaleDateString('en-IN',{dateStyle:'medium'}) : '—'; }

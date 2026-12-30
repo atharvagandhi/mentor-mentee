@@ -1,38 +1,31 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
-import { getAuth } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
-import { 
-  initializeFirestore, 
-  persistentLocalCache, 
-  persistentMultipleTabManager,
-  getFirestore 
-} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
-import { getStorage } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm';
 
-export const firebaseConfig = {
-  apiKey: "AIzaSyD3UkvB-sNMNEKzC9Cuat4mw0SOe19vIDU",
-  authDomain: "mentorv1-848ef.firebaseapp.com",
-  projectId: "mentorv1-848ef",
-  storageBucket: "mentorv1-848ef.firebasestorage.app",
-  messagingSenderId: "160893972739",
-  appId: "1:160893972739:web:429bfcd6945cf97f727936",
-  measurementId: "G-K6QC4JRN9P"
-};
+export const supabase = createClient(
+  'https://sbjlgiycwookjhdbkofn.supabase.co',
+  'sb_publishable_0sFbSR_JLWRLp-7xlDTTqg_2mfqZS_i',
+  { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }
+);
+export const auth = supabase.auth;
+export const db = supabase;
+export const storage = supabase.storage;
+let currentSession = null;
+auth.onAuthStateChange((_event, session) => { currentSession = session; });
+Object.defineProperty(auth, 'currentUser', { get() {
+  if (!currentSession) return null;
+  const user = currentSession.user;
+  const getIdToken = async (refresh = false) => {
+    const result = refresh ? await auth.refreshSession() : await auth.getSession();
+    if (result.error) throw result.error;
+    return result.data.session?.access_token;
+  };
+  return { uid: user.id, email: user.email, getIdToken, async getIdTokenResult(refresh = false) {
+    const token = await getIdToken(refresh);
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(part)); return { claims: { ...claims, ...claims.app_metadata } };
+  } };
+} });
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-
-let db;
-try {
-  db = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager()
-    })
-  });
-} catch (e) {
-  console.warn('Persistent cache initialization fallback to standard getFirestore:', e);
-  db = getFirestore(app);
+export function createPhoneClient() {
+  return createClient('https://sbjlgiycwookjhdbkofn.supabase.co', 'sb_publishable_0sFbSR_JLWRLp-7xlDTTqg_2mfqZS_i',
+    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 }
-
-const storage = getStorage(app);
-
-export { app, auth, db, storage };

@@ -6,7 +6,7 @@ import { createHeader } from '/js/components/header.js';
 import { showToast } from '/js/components/toast.js';
 import { StudentService, StatsService, BookletService, NotificationService } from '/js/services.js';
 import { db } from '/js/firebase-init.js';
-import { doc, getDoc, updateDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import { doc, getDoc, updateDoc, setDoc } from '/js/data-client.js';
 import { escapeHtml } from '/js/utils.js';
 import { getAttendanceStatus, AttendanceService, AttendanceInterventionService, ResultService } from '/js/services/academic-service.js';
 import { api } from '/js/api.js';

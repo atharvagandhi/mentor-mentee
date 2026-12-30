@@ -35,7 +35,7 @@ export async function render(container) {
   `;
 
   try {
-    const { collection, getDocs } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js');
+    const { collection, getDocs } = await import('/js/data-client.js');
     const { db } = await import('/js/firebase-init.js');
     const { BookletService } = await import('/js/services.js');
 

@@ -2,8 +2,8 @@
 // Comprehensive student record, academic progress, and mentoring logs.
 import { getUserProfile } from '../../auth.js';
 import { db, storage } from '../../firebase-init.js';
-import { doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
-import { ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js';
+import { doc, getDoc, setDoc } from '/js/data-client.js';
+import { ref, uploadBytes, getDownloadURL } from '/js/storage-client.js';
 import { showToast } from '../../components/toast.js';
 import { createSidebar } from '../../components/sidebar.js';
 import { createHeader } from '../../components/header.js';

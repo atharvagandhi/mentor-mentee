@@ -261,7 +261,7 @@ export async function render(container) {
               try {
                 const { db: firestoreDb } = await import('/js/firebase-init.js');
                 const { collection: col, query: fsQuery, where: fsWhere, getDocs: fsGetDocs } =
-                  await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js');
+                  await import('/js/data-client.js');
 
                 let recipientId = null;
 
@@ -451,7 +451,7 @@ export async function render(container) {
         try {
           const { db: firestoreDb } = await import('/js/firebase-init.js');
           const { collection: col, query: fsQuery, where: fsWhere, getDocs: fsGetDocs } =
-            await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js');
+            await import('/js/data-client.js');
 
           let recipientId = null;
 

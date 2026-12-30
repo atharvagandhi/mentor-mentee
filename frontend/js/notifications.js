@@ -1,5 +1,5 @@
 import { db } from '/js/firebase-init.js';
-import { collection, query, where, limit, orderBy, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import { collection, query, where, limit, orderBy, onSnapshot } from '/js/data-client.js';
 import { getCurrentUser, getUserProfile } from '/js/auth.js';
 import { NotificationService } from '/js/services.js';
 import { navigateTo } from '/js/router.js?v=38';

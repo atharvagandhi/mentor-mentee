@@ -3,7 +3,7 @@ import { CacheManager } from '/js/cache.js';
 import {
   collection, doc, getDoc, getDocs, query, where, setDoc,
   writeBatch
-} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+} from '/js/data-client.js';
 
 const timestamp = () => new Date().toISOString();
 function invalidateAcademicCaches(studentId = null) {

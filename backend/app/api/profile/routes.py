@@ -36,7 +36,7 @@ def verify_phone(data: PhoneVerificationRequest, user=Depends(get_current_user))
         if not re.fullmatch(r"\+[1-9]\d{7,14}", phone):
             raise BadRequestException("Enter the phone number in international format, for example +919876543210")
         try:
-            proof = firebase_auth.verify_id_token(data.phoneProofToken, check_revoked=True)
+            proof = firebase_auth.verify_phone_proof(data.phoneProofToken, check_revoked=True)
         except Exception:
             raise BadRequestException("Phone verification expired. Request a new code and try again")
         if (proof.get("firebase") or {}).get("sign_in_provider") != "phone":

@@ -6,7 +6,7 @@
 // Comprehensive student profile, academic semester history, and mentoring timeline.
 import { getUserProfile } from '../../auth.js';
 import { db } from '../../firebase-init.js';
-import { doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import { doc, getDoc, setDoc } from '/js/data-client.js';
 import { showToast } from '../../components/toast.js';
 import { createSidebar } from '../../components/sidebar.js';
 import { createHeader } from '../../components/header.js';

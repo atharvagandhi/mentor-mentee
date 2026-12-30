@@ -3,7 +3,7 @@
  * @module signaling
  */
 import { db } from '/js/firebase-init.js';
-import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, addDoc, getDocs } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import { collection, doc, setDoc, deleteDoc, onSnapshot, query, where, addDoc, getDocs } from '/js/data-client.js';
 
 export function createSignaling(meetingId, user, isHostExplicit = null) {
     let handlers = {};

@@ -132,7 +132,7 @@ def verify_parent_phone(data: dict, user=Depends(get_student_user)):
     if not proof_token or len(proof_token) > 10000:
         raise BadRequestException("Complete the SMS verification before saving this number")
     try:
-        proof = firebase_auth.verify_id_token(proof_token, check_revoked=True)
+        proof = firebase_auth.verify_phone_proof(proof_token, check_revoked=True)
     except Exception:
         raise BadRequestException("Phone verification expired. Request a new code and try again")
     if (proof.get("firebase") or {}).get("sign_in_provider") != "phone":

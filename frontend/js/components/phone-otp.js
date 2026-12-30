@@ -81,15 +81,7 @@ export class PhoneOtpController {
   }
 
   async clearSession() {
-    try { this.otpVerifier?.clear(); } catch (_) {}
-    if (this.otpAuth) {
-      const { signOut } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
-      await signOut(this.otpAuth).catch(() => {});
-    }
-    if (this.otpApp) {
-      const { deleteApp } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js');
-      await deleteApp(this.otpApp).catch(() => {});
-    }
+    if (this.otpAuth) await this.otpAuth.signOut({ scope: 'local' }).catch(() => {});
     this.otpApp = this.otpAuth = this.otpVerifier = this.confirmation = null;
     this.pendingPhone = null;
     this.confirmedProofToken = null;
@@ -110,20 +102,19 @@ export class PhoneOtpController {
     this.setStatus('Sending code…');
     try {
       await this.clearSession();
-      const { firebaseConfig } = await import('/js/firebase-init.js');
-      const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js');
-      const { getAuth, RecaptchaVerifier, signInWithPhoneNumber } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
-      this.otpApp = initializeApp(firebaseConfig, `phone-otp-${this.id}-${Date.now()}`);
-      this.otpAuth = getAuth(this.otpApp);
-      this.otpVerifier = new RecaptchaVerifier(this.otpAuth, this.recaptchaElement, { size: 'invisible' });
-      this.confirmation = await signInWithPhoneNumber(this.otpAuth, phone, this.otpVerifier);
+      const { createPhoneClient } = await import('/js/firebase-init.js');
+      this.otpApp = createPhoneClient();
+      this.otpAuth = this.otpApp.auth;
+      const { error } = await this.otpAuth.signInWithOtp({ phone, options: { shouldCreateUser: true } });
+      if (error) throw error;
+      this.confirmation = true;
       this.pendingPhone = phone;
       this.codeRow.hidden = false;
       this.codeInput.focus();
       this.setStatus(`Code sent to ${phone}.`);
     } catch (error) {
       await this.clearSession();
-      this.setStatus(error.message || 'Could not send a code. Check Firebase Phone Authentication settings.', true);
+      this.setStatus(error.message || 'Could not send a code. Check Supabase SMS provider settings.', true);
     } finally {
       this.sendButton.disabled = false;
     }
@@ -139,8 +130,13 @@ export class PhoneOtpController {
     this.verifyButton.disabled = true;
     this.setStatus('Verifying…');
     try {
-      const result = this.confirmedProofToken ? null : await this.confirmation.confirm(code);
-      const phoneProofToken = this.confirmedProofToken || await result.user.getIdToken(true);
+      let phoneProofToken = this.confirmedProofToken;
+      if (!phoneProofToken) {
+        const { data, error } = await this.otpAuth.verifyOtp({ phone, token: code, type: 'sms' });
+        if (error) throw error;
+        phoneProofToken = data.session?.access_token;
+        if (!phoneProofToken) throw new Error('SMS verification failed');
+      }
       this.confirmedProofToken = phoneProofToken;
       await api.post('/profile/phone/verify', {
         scope: this.scope,

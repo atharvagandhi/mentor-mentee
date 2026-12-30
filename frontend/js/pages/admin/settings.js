@@ -11,7 +11,7 @@ import { db } from '/js/firebase-init.js';
 import {
   collection, getDocs, deleteDoc, doc, query, orderBy,
   updateDoc, increment, writeBatch, setDoc, getDoc
-} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+} from '/js/data-client.js';
 import { escapeHtml } from '/js/utils.js';
 import { confirmVoiceAction } from '/js/components/voice-dialog.js';
 
